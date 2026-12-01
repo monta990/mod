@@ -7,7 +7,7 @@ on:
       - "release/**"
       - "security/**"
     tags:
-      - "v*"
+      - "12.*"
   pull_request:
   schedule:
     - cron: "17 5 * * 1"
@@ -91,8 +91,8 @@ jobs:
 
       - name: Prepare plugin analysis workspace
         run: |
-          mkdir -p glpi/plugins
-          cp -a mod glpi/plugins/mod
+          mkdir -p glpi/plugins/mod
+          cp -a setup.php hook.php mod.xml src public templates resources locales glpi/plugins/mod/
           cp .github/phpstan-mod.neon glpi/phpstan-mod.neon
 
       - name: Verify installed GLPI PSR-4 namespace and class-to-file mapping
@@ -142,7 +142,7 @@ jobs:
           set -euo pipefail
           mapfile -t changed_php < <(
             git -C "$GITHUB_WORKSPACE" diff --name-only --diff-filter=ACMR "$BASE_SHA" "$GITHUB_SHA" \
-              | grep -E '^(mod/setup\.php|mod/hook\.php|mod/src/.+\.php)$' || true
+              | grep -E '^(setup\.php|hook\.php|src/.+\.php)$' || true
           )
           if [[ ${#changed_php[@]} -eq 0 ]]; then
             echo "No changed runtime PHP files; style gate is not applicable."

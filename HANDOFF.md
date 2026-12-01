@@ -5,8 +5,8 @@
 - Candidate version: `12.0.4`.
 - Base version: `12.0.3`.
 - Target platform: GLPI 12.0.x and PHP 8.3 or newer.
-- Branch: `fix/12.0.3-github-http-client`.
-- Status: draft pull request; do not merge or publish until review and CI are complete.
+- Branch: `refactor/root-layout-glpi-plugin-standard`.
+- Status: root-layout standardization PR; runtime behavior and plugin version are intended to remain unchanged. Do not merge until CI and the generated installation ZIP are validated.
 
 ## Changes in this candidate
 
@@ -42,6 +42,14 @@
 - Test ICO decoding in the target browser; if unsupported, confirm the safe filename fallback.
 - Confirm version check reports the latest stable release after an upgrade and does not reuse a cache from the previous plugin version.
 - Do not publish until the exact CI-built `mod-12.0.4.zip` is installed and tested on staging.
+
+## Repository layout standardization
+
+- The plugin runtime now lives directly at the repository root, matching the layout used by the maintained MailBlast, Credentials and GDMS Integration repositories.
+- Regression and release-validation runners live under `tests/`; asset generation and package tooling live under `scripts/`.
+- GitHub workflows and static-analysis configuration remain under `.github/` and now reference the root-level source tree.
+- The release ZIP continues to contain exactly one top-level `mod/` directory. This preserves GLPI's installation path and the persistent-data directory `GLPI_PLUGIN_DOC_DIR/mod/`.
+- The plugin identifier, namespace, setup hooks, compatibility range, runtime version and database/persistent-data behavior are unchanged.
 
 ## Next steps
 

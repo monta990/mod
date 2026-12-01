@@ -13,7 +13,8 @@ mkdir -p "$PACKAGE_ROOT"
 
 # Ship runtime files. Administrator documentation is copied explicitly after
 # source/build cleanup so only the two intended Markdown guides are packaged.
-cp -a "$ROOT/LICENSE.txt" "$ROOT/mod.xml" "$ROOT/setup.php" "$ROOT/hook.php" "$PACKAGE_ROOT/"
+cp -a "$ROOT/LICENSE" "$PACKAGE_ROOT/LICENSE.txt"
+cp -a "$ROOT/mod.xml" "$ROOT/setup.php" "$ROOT/hook.php" "$PACKAGE_ROOT/"
 cp -a "$ROOT/src" "$ROOT/public" "$ROOT/templates" "$ROOT/resources" "$ROOT/locales" "$PACKAGE_ROOT/"
 
 # Compile every translation catalogue for the installation package.

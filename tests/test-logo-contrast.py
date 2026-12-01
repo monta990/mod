@@ -7,7 +7,7 @@ import sys
 
 from PIL import Image
 
-GENERATOR_PATH = Path(__file__).with_name('generate-assets.py')
+GENERATOR_PATH = Path(__file__).resolve().parents[1] / "scripts" / "generate-assets.py"
 SPEC = importlib.util.spec_from_file_location('generate_assets', GENERATOR_PATH)
 if SPEC is None or SPEC.loader is None:
     raise RuntimeError('Unable to load the artwork generator for contrast testing.')
