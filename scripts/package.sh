@@ -34,6 +34,13 @@ find "$PACKAGE_ROOT" -type f \( -iname '*.svg' -o -iname '*.md' -o -iname '*.py'
 # Include the administrator documentation referenced by the repository README.
 cp -a "$ROOT/README.md" "$ROOT/TESTING.md" "$PACKAGE_ROOT/"
 
+# The repository README points to LICENSE; inside the ZIP the file is LICENSE.txt.
+sed -i 's#\[License\](LICENSE)#[License](LICENSE.txt)#g' "$PACKAGE_ROOT/README.md"
+if ! grep -Fq '[License](LICENSE.txt)' "$PACKAGE_ROOT/README.md"; then
+    echo "Packaged README must link to the included LICENSE.txt file." >&2
+    exit 1
+fi
+
 rm -f "$DIST/mod-12.0.4.zip"
 (
     cd "$WORK"

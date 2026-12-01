@@ -11,7 +11,7 @@ Required target platform:
 - A web server/PHP configuration supported by the tested GLPI installation.
 - An administrator account with GLPI's configuration update permission.
 
-The required stable CI matrix is PHP 8.3, 8.4, 8.5 and 8.6. PHP 8.6 is part of the stable, blocking CI matrix.
+The required stable CI matrix is PHP 8.3, 8.4, 8.5 and 8.6. PHP 8.6 is part of the stable, blocking CI matrix. The PHP 8.6 job installs stable packages from packages.sury.org on Ubuntu 24.04; it does not use the pinned setup-php action's `8.6` selector, which currently resolves to a nightly build.
 
 Before testing an update, back up the database and `GLPI_PLUGIN_DOC_DIR/mod/`. Record the active page title, enabled branding options, and the names of existing files under `uploads/`.
 

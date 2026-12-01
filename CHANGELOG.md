@@ -9,6 +9,8 @@ All notable changes to UI Branding are documented here.
 - Separate regression tests into `tests/` and keep asset generation and release packaging in `scripts/`.
 - Update CI, security analysis, Dependabot and release validation paths while preserving the single-folder `mod/` installation ZIP.
 - Run the stable PHP 8.6 runtime in the blocking CI matrix.
+- Install stable PHP 8.6 from packages.sury.org instead of the setup-php nightly alias.
+- Rewrite the packaged README license link to `LICENSE.txt` and verify it against the generated installation ZIP.
 
 ## [12.0.4] - 2026-11-07
 
