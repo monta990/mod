@@ -32,7 +32,7 @@
 - Source comparison confirmed that 12.0.1 replaced saved image elements with empty status containers; this candidate restores them.
 - The GitHub version checker and controller were unchanged since 12.0.0; cache invalidation now covers a plugin upgrade.
 - The public GitHub API currently reports 12.0.1 as the latest stable release; installed 12.0.3/12.0.4 builds should report that the installed version is newer until the newer version is published.
-- Automated validation must complete on this candidate: PHP 8.3/8.4/8.5, experimental PHP 8.6, Node tests, cache tests, upgrade preservation, gettext, package build and security workflows.
+- Automated validation must complete on this candidate: PHP 8.3/8.4/8.5 through setup-php and stable PHP 8.6 from packages.sury.org on Ubuntu 24.04, plus Node tests, cache tests, upgrade preservation, gettext, package build and security workflows.
 
 ## Manual validation required
 
