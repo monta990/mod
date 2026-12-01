@@ -14,6 +14,7 @@ All notable changes to UI Branding are documented here.
 - Update CodeQL init/analyze together to v4.39.5 to prevent the mixed-version configuration error.
 - Update the zizmor workflow audit action to v0.9.2.
 - Group future Dependabot updates for all `github/codeql-action/*` steps so their versions stay synchronized.
+- Anchor the negative license-link check to the complete `LICENSE` target so it does not match the valid `LICENSE.txt` link.
 
 ## [12.0.4] - 2026-11-07
 
