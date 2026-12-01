@@ -9,8 +9,8 @@
 
 namespace GlpiPlugin\Mod;
 
-use Toolbox;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
+use Toolbox;
 
 if (!defined('GLPI_ROOT')) {
     header('HTTP/1.1 403 Forbidden');
@@ -473,7 +473,7 @@ final class BrandManager
 
             if (!is_readable($legacyPath) || !@copy($legacyPath, $currentPath)) {
                 throw new \RuntimeException(
-                    sprintf('Unable to preserve legacy branding upload "%s".', $legacyName)
+                    sprintf('Unable to preserve legacy branding upload "%s".', $legacyName),
                 );
             }
         }

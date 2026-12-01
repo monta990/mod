@@ -1,6 +1,7 @@
 <?php
 
 declare(strict_types=1);
+use GlpiPlugin\Mod\BrandManager;
 
 $testRoot = sys_get_temp_dir() . '/mod-upgrade-preservation-' . bin2hex(random_bytes(6));
 if (!mkdir($testRoot, 0750, true)) {
@@ -51,7 +52,7 @@ foreach ($legacyPreserveOnly as $legacyName) {
 }
 file_put_contents($uploads . '/customer-extra.bin', 'preserve-this-file');
 
-$manager = new \GlpiPlugin\Mod\BrandManager();
+$manager = new BrandManager();
 $manager->install();
 
 if (file_get_contents($settingsPath) !== $originalSettings) {

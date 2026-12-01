@@ -2,13 +2,13 @@
 
 namespace GlpiPlugin\Mod\Controller;
 
+use Config;
 use Glpi\Cache\CacheManager;
 use Glpi\Controller\AbstractController;
 use Glpi\Error\ErrorHandler;
 use GlpiPlugin\Mod\Paths;
 use GlpiPlugin\Mod\Service\GitHubVersionChecker;
 use GlpiPlugin\Mod\UIBranding;
-use Config;
 use Session;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -60,7 +60,7 @@ final class UIBrandingController extends AbstractController
                 );
 
                 Session::addMessageAfterRedirect(
-                    self::escapeFlashMessage(__('UI Branding settings saved successfully. It is recommended to clear both the GLPI cache and your browser cache to apply all changes.', 'mod'))
+                    self::escapeFlashMessage(__('UI Branding settings saved successfully. It is recommended to clear both the GLPI cache and your browser cache to apply all changes.', 'mod')),
                 );
             } catch (Throwable $e) {
                 ErrorHandler::logCaughtException($e);
