@@ -39,39 +39,39 @@ $expect(
     && str_contains($workflow, "if: github.ref == 'refs/tags/12.0.4'")
     && !str_contains($workflow, "startsWith(github.ref")
     && !str_contains($workflow, "v12.0.4"),
-    'Release automation must use the numeric 12.0.4 tag without a leading v.'
+    'Release automation must use the numeric 12.0.4 tag without a leading v.',
 );
 $expect(
     str_contains($releasePolicy, 'Do not add a leading `v`')
     && str_contains($releasePolicy, '`12.0.4`'),
-    'The repository must document numeric-only release tags without a leading v.'
+    'The repository must document numeric-only release tags without a leading v.',
 );
 
 $expect(
     preg_match("/const PLUGIN_MOD_VERSION = '12\\.0\\.4';/", $setup) === 1,
-    'setup.php must declare plugin version 12.0.4.'
+    'setup.php must declare plugin version 12.0.4.',
 );
 $expect(
     preg_match("/const PLUGIN_MOD_MIN_GLPI_VERSION = '12\\.0\\.0';/", $setup) === 1
     && preg_match("/const PLUGIN_MOD_MAX_GLPI_VERSION = '12\\.1\\.0';/", $setup) === 1,
-    'setup.php must restrict compatibility to GLPI 12.0.x.'
+    'setup.php must restrict compatibility to GLPI 12.0.x.',
 );
 $expect(
     preg_match('/<id>mod<\\/id>/', $xml) === 1
     && preg_match('/<version>12\\.0\\.4<\\/version>/', $xml) === 1
     && preg_match('/<num>12\\.0\\.4<\\/num>/', $xml) === 1,
-    'mod.xml must identify plugin mod and version 12.0.4.'
+    'mod.xml must identify plugin mod and version 12.0.4.',
 );
 $expect(
     preg_match('/<glpi>12\\.0<\\/glpi>/', $xml) === 1
     && preg_match('/<php>8\\.3<\\/php>/', $xml) === 1
     && str_contains($xml, '<compatibility>~12.0.0</compatibility>'),
-    'mod.xml must declare GLPI 12.0.x and PHP 8.3+ requirements.'
+    'mod.xml must declare GLPI 12.0.x and PHP 8.3+ requirements.',
 );
 
 $expect(
     preg_match("/'min' => '8\\.3'/", $setup) === 1,
-    'setup.php must declare PHP 8.3 as the minimum requirement.'
+    'setup.php must declare PHP 8.3 as the minimum requirement.',
 );
 
 $required = [
