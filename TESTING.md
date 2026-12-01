@@ -148,7 +148,7 @@ The GitHub Actions workflows provide additional automated checks:
 - PHP syntax checks and release metadata/layout validation.
 - Upgrade-preservation regression test.
 - Gettext catalog validation and release ZIP build.
-- Stable PHP 8.3, 8.4, 8.5 and 8.6 CI; experimental PHP 8.6 is non-blocking.
+- Stable PHP 8.3, 8.4, 8.5 and 8.6 CI.
 - GLPI-aware parallel PHP lint with deprecated-syntax detection.
 - TwigCS using GLPI's Twig ruleset.
 - PHPStan level 8 with GLPI extensions and Psalm security/taint analysis.

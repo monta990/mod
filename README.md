@@ -9,7 +9,6 @@ UI Branding customizes the GLPI 12 interface without modifying GLPI core files.
 | GLPI | 12.0.x (`>=12.0.0 <12.1.0`) |
 | PHP | 8.3 or newer |
 | Stable CI matrix | PHP 8.3, 8.4, 8.5 and 8.6 |
-| Experimental CI | PHP 8.6 stable |
 
 The plugin uses GLPI's native plugin autoloader and Symfony-based Controllers. It does not require a plugin-local Composer installation, `vendor/` directory, or npm runtime dependency.
 
