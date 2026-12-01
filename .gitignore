@@ -1,0 +1,4 @@
+# Keep generated sample branding assets visible to maintainers and local builds.
+# The SVG master remains the source of truth; release packaging creates raster outputs.
+# The installable ZIP is written to dist/ and must not be committed.
+/dist/

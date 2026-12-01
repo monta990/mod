@@ -1,4 +1,0 @@
-# Do not ignore the plugin's sample branding files.
-# The SVG master is kept in resources/images; release packaging generates
-# the corresponding PNG, ICO, login background and root logo.png from it.
-# Keep generated sample files visible to fork maintainers and local builds.

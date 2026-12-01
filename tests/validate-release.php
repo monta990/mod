@@ -28,7 +28,7 @@ $expect = static function (bool $condition, string $message) use (&$errors): voi
 $setup = $read('setup.php');
 $xml = $read('mod.xml');
 
-$repositoryRoot = dirname($root);
+$repositoryRoot = $root;
 $workflowPath = $repositoryRoot . '/.github/workflows/ci.yml';
 $workflow = is_file($workflowPath) ? (file_get_contents($workflowPath) ?: '') : '';
 $releasePolicyPath = $repositoryRoot . '/RELEASE.md';
@@ -78,7 +78,7 @@ $required = [
     'setup.php',
     'hook.php',
     'mod.xml',
-    'LICENSE.txt',
+    'LICENSE',
     'README.md',
     'TESTING.md',
     'logo.png',
@@ -93,10 +93,14 @@ $required = [
     'templates/uibranding.html.twig',
     'public/uibranding.js',
     'public/favicon.js',
-    'scripts/test-upgrade-preservation.php',
-    'scripts/test-github-version-checker.php',
-    'scripts/test-public-js.cjs',
+    'tests/test-upgrade-preservation.php',
+    'tests/test-github-version-checker.php',
+    'tests/test-public-js.cjs',
     'resources/modifiers.ini',
+    'scripts/package.sh',
+    'scripts/generate-assets.py',
+    'tests/test-logo-contrast.py',
+    'tests/validate-release.php',
     'resources/images/sample-ribbon-mark.svg',
     'resources/images/ASSET_README.md',
     'resources/images/background.jpg',
@@ -144,7 +148,8 @@ foreach ($required as $relative) {
     $expect(is_file($root . DIRECTORY_SEPARATOR . $relative), sprintf('Missing required release file: %s', $relative));
 }
 
-$expect(basename($root) === 'mod', 'All plugin files must be located inside the mod/ directory.');
+$expect(is_file($root . '/setup.php') && is_file($root . '/hook.php'), 'Plugin runtime files must be located at the repository root.');
+$expect(!is_dir($root . '/mod'), 'The source repository must not contain an extra nested mod/ directory.');
 $expect(is_dir($root . '/resources/images'), 'Bundled images must be stored in resources/images/.');
 $expect(!is_dir($root . '/resources/imagenes'), 'Do not keep the obsolete resources/imagenes directory.');
 foreach (['favicon.ico', 'logo-G-100.png', 'logo-GLPI-100.png', 'logo-GLPI-250.png'] as $forbidden) {

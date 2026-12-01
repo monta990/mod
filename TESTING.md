@@ -11,7 +11,7 @@ Required target platform:
 - A web server/PHP configuration supported by the tested GLPI installation.
 - An administrator account with GLPI's configuration update permission.
 
-The required stable CI matrix is PHP 8.3, 8.4 and 8.5. PHP 8.6 pre-release/nightly is experimental and non-blocking.
+The required stable CI matrix is PHP 8.3, 8.4, 8.5 and 8.6. PHP 8.6 is part of the stable, blocking CI matrix.
 
 Before testing an update, back up the database and `GLPI_PLUGIN_DOC_DIR/mod/`. Record the active page title, enabled branding options, and the names of existing files under `uploads/`.
 
@@ -102,33 +102,33 @@ The automated regression test covers the preservation and repeated-update cases 
 
 ## 7. Automated checks
 
-Run these from the repository root on a Linux CI-like environment. The asset build requires Python 3.12, the packages in `mod/scripts/requirements-assets.txt`, DejaVu Sans Bold, and `gettext` (`msgfmt`).
+Run these from the repository root on a Linux CI-like environment. The asset build requires Python 3.12, the packages in `scripts/requirements-assets.txt`, DejaVu Sans Bold, and `gettext` (`msgfmt`).
 
 ```bash
 sudo apt-get update
 sudo apt-get install -y gettext fonts-dejavu-core
-python3 -m pip install -r mod/scripts/requirements-assets.txt
+python3 -m pip install -r scripts/requirements-assets.txt
 
-python3 mod/scripts/generate-assets.py mod
-python3 mod/scripts/test-logo-contrast.py
+python3 scripts/generate-assets.py .
+python3 tests/test-logo-contrast.py
 
-node --check mod/public/uibranding.js
-node --check mod/public/favicon.js
-node --test mod/scripts/test-public-js.cjs
+node --check public/uibranding.js
+node --check public/favicon.js
+node --test tests/test-public-js.cjs
 
-find mod/setup.php mod/hook.php mod/src -type f -name '*.php' -print0 | xargs -0 -n1 php -l
-php -l mod/scripts/validate-release.php
-php -l mod/scripts/test-upgrade-preservation.php
+find setup.php hook.php src -type f -name '*.php' -print0 | xargs -0 -n1 php -l
+php -l tests/validate-release.php
+php -l tests/test-upgrade-preservation.php
 
-php mod/scripts/test-upgrade-preservation.php
-php mod/scripts/test-github-version-checker.php
-php mod/scripts/validate-release.php
+php tests/test-upgrade-preservation.php
+php tests/test-github-version-checker.php
+php tests/validate-release.php
 
-for po in mod/locales/*.po; do
+for po in locales/*.po; do
     msgfmt --check --check-format -o /tmp/catalog.mo "$po"
 done
 
-bash mod/scripts/package.sh dist
+bash scripts/package.sh dist
 unzip -l dist/mod-12.0.4.zip
 ```
 
@@ -148,7 +148,7 @@ The GitHub Actions workflows provide additional automated checks:
 - PHP syntax checks and release metadata/layout validation.
 - Upgrade-preservation regression test.
 - Gettext catalog validation and release ZIP build.
-- Stable PHP 8.3, 8.4 and 8.5 CI; experimental PHP 8.6 is non-blocking.
+- Stable PHP 8.3, 8.4, 8.5 and 8.6 CI; experimental PHP 8.6 is non-blocking.
 - GLPI-aware parallel PHP lint with deprecated-syntax detection.
 - TwigCS using GLPI's Twig ruleset.
 - PHPStan level 8 with GLPI extensions and Psalm security/taint analysis.

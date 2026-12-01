@@ -2,6 +2,14 @@
 
 All notable changes to UI Branding are documented here.
 
+## [Unreleased]
+
+### Changed
+- Align the source repository with the root-level layout used by the other maintained GLPI plugins.
+- Separate regression tests into `tests/` and keep asset generation and release packaging in `scripts/`.
+- Update CI, security analysis, Dependabot and release validation paths while preserving the single-folder `mod/` installation ZIP.
+- Run the stable PHP 8.6 runtime in the blocking CI matrix.
+
 ## [12.0.4] - 2026-11-07
 
 ### Fixed

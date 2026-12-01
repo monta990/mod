@@ -24,18 +24,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - php: "8.3"
-            experimental: false
-          - php: "8.4"
-            experimental: false
-          - php: "8.5"
-            experimental: false
-          - php: "8.6"
-            experimental: true
-    continue-on-error: ${{ matrix.experimental }}
+        php: ["8.3", "8.4", "8.5", "8.6"]
 
-    name: Validate PHP ${{ matrix.php }}${{ matrix.experimental && ' (experimental)' || '' }}
+    name: Validate PHP ${{ matrix.php }}
 
     steps:
       - name: Checkout
@@ -52,12 +43,12 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y fonts-dejavu-core
-          python -m pip install -r mod/scripts/requirements-assets.txt
+          python -m pip install -r scripts/requirements-assets.txt
 
       - name: Generate plugin logo and sample resources
         run: |
-          python mod/scripts/generate-assets.py mod
-          python mod/scripts/test-logo-contrast.py
+          python scripts/generate-assets.py .
+          python tests/test-logo-contrast.py
 
       - name: Install gettext
         run: |
@@ -74,21 +65,33 @@ jobs:
       - name: Show PHP runtime
         run: php -v
 
-      - name: Verify repository layout
+      - name: Verify standard plugin repository layout
         run: |
-          test -d mod
-          unexpected="$(find . -maxdepth 1 -mindepth 1 ! -name '.github' ! -name '.git' ! -name 'mod' ! -name 'README.md' ! -name 'LICENSE' ! -name 'CHANGELOG.md' ! -name 'RELEASE.md' ! -name 'HANDOFF.md' -print)"
+          test -d src
+          test -d tests
+          test -d locales
+          test -d public
+          test -d resources/images
+          test -d scripts
+          test -d templates
+          test -f setup.php
+          test -f hook.php
+          test -f mod.xml
+          test ! -d mod
+          unexpected="$(find . -maxdepth 1 -mindepth 1 ! -name '.github' ! -name '.git' ! -name '.gitignore' ! -name 'src' ! -name 'tests' ! -name 'locales' ! -name 'public' ! -name 'resources' ! -name 'scripts' ! -name 'templates' ! -name 'setup.php' ! -name 'hook.php' ! -name 'mod.xml' ! -name 'README.md' ! -name 'LICENSE' ! -name 'CHANGELOG.md' ! -name 'RELEASE.md' ! -name 'HANDOFF.md' ! -name 'TESTING.md' ! -name 'logo.png' -print)"
           test -z "$unexpected"
           test -f README.md
           test -f LICENSE
           test -f CHANGELOG.md
           test -f RELEASE.md
           test -f HANDOFF.md
-          cmp LICENSE mod/LICENSE.txt
+          test -f TESTING.md
 
       - name: PHP syntax
         run: |
-          find mod .github -type f -name '*.php' -print0 | sort -z | xargs -0 -r -n1 php -l
+          find .github scripts src tests -type f -name '*.php' -print0 | sort -z | xargs -0 -r -n1 php -l
+          php -l setup.php
+          php -l hook.php
 
       - name: Check first-party JavaScript syntax
         run: |
@@ -97,29 +100,29 @@ jobs:
           while IFS= read -r -d '' file; do
             echo "Checking $file"
             node --check "$file"
-          done < <(find mod/public -type f -name '*.js' ! -name '*.min.js' -print0)
+          done < <(find public -type f -name '*.js' ! -name '*.min.js' -print0)
 
       - name: Test public JavaScript behavior
-        run: node --test mod/scripts/test-public-js.cjs
+        run: node --test tests/test-public-js.cjs
 
       - name: Test upgrade data preservation
-        run: php mod/scripts/test-upgrade-preservation.php
+        run: php tests/test-upgrade-preservation.php
 
       - name: Test GitHub version checker cache invalidation
-        run: php mod/scripts/test-github-version-checker.php
+        run: php tests/test-github-version-checker.php
 
       - name: Validate release metadata and folder layout
-        run: php mod/scripts/validate-release.php
+        run: php tests/validate-release.php
 
       - name: Validate gettext catalogs
         run: |
-          for po in mod/locales/*.po; do
+          for po in locales/*.po; do
             msgfmt --check --check-format -o /tmp/catalog.mo "$po"
           done
 
       - name: Build release ZIP
         run: |
-          bash mod/scripts/package.sh dist
+          bash scripts/package.sh dist
           test -f dist/mod-12.0.4.zip
           test "$(unzip -Z1 dist/mod-12.0.4.zip | grep -c '^mod/')" -gt 0
           ! unzip -Z1 dist/mod-12.0.4.zip | grep -q '^mod/scripts/'
@@ -155,12 +158,12 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y fonts-dejavu-core
-          python -m pip install -r mod/scripts/requirements-assets.txt
+          python -m pip install -r scripts/requirements-assets.txt
 
       - name: Generate plugin logo and sample resources
         run: |
-          python mod/scripts/generate-assets.py mod
-          python mod/scripts/test-logo-contrast.py
+          python scripts/generate-assets.py .
+          python tests/test-logo-contrast.py
 
       - name: Install gettext
         run: |
@@ -176,12 +179,12 @@ jobs:
 
       - name: Validate
         run: |
-          find mod/setup.php mod/hook.php mod/src -type f -name '*.php' -print0 | xargs -0 -n1 php -l
-          php mod/scripts/validate-release.php
-          php mod/scripts/test-upgrade-preservation.php
+          find setup.php hook.php src -type f -name '*.php' -print0 | xargs -0 -n1 php -l
+          php tests/validate-release.php
+          php tests/test-upgrade-preservation.php
 
       - name: Build release ZIP
-        run: bash mod/scripts/package.sh dist
+        run: bash scripts/package.sh dist
 
       - name: Publish ZIP
         env:
