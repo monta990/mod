@@ -4,6 +4,8 @@ All notable changes to UI Branding are documented here.
 
 ## [Unreleased]
 
+## [12.0.4] - 2026-12-01
+
 ### Changed
 - Align the source repository with the root-level layout used by the other maintained GLPI plugins.
 - Separate regression tests into `tests/` and keep asset generation and release packaging in `scripts/`.
@@ -14,25 +16,17 @@ All notable changes to UI Branding are documented here.
 - Update CodeQL init/analyze together to v4.39.5 to prevent the mixed-version configuration error.
 - Update the zizmor workflow audit action to v0.9.2.
 - Group future Dependabot updates for all `github/codeql-action/*` steps so their versions stay synchronized.
-- Anchor the negative license-link check to the complete `LICENSE` target so it does not match the valid `LICENSE.txt` link.
-
-## [12.0.4] - 2026-11-07
 
 ### Fixed
 - Add SHA-256 resource fingerprints to saved-preview URLs for the background, favicon, standard logos and theme logos, preventing stale images under the one-year immutable asset cache.
-
-### Tests
-- Extend the configuration template regression test to require fingerprinted URLs for every saved preview.
-
-## [12.0.4] - 2026-11-07
-
-### Fixed
 - Use GLPI's native HTTP client for GitHub version checks so the request honors the proxy configured in GLPI and its trusted TLS settings.
 - Increase the GitHub request timeout to ten seconds and retain explicit logging of transport failures.
 - Remove the direct dependency on the PHP cURL extension for version checking.
 
 ### Tests
+- Extend the configuration template regression test to require fingerprinted URLs for every saved preview.
 - Add transport regression coverage for the GLPI HTTP client, GitHub API headers, timeout and response parsing.
+- Anchor the negative license-link check to the complete `LICENSE` target so it does not match the valid `LICENSE.txt` link.
 
 ## [12.0.2] - 2026-11-07
 
