@@ -122,6 +122,7 @@ php -l tests/test-upgrade-preservation.php
 
 php tests/test-upgrade-preservation.php
 php tests/test-github-version-checker.php
+php tests/test-branding-route.php
 
 for po in locales/*.po; do
     msgfmt --check --check-format -o "${po%.po}.mo" "$po"
@@ -130,6 +131,9 @@ done
 php tests/validate-release.php
 
 bash scripts/package.sh dist
+bash scripts/package.sh dist-repeat
+sha256sum dist/mod-12.0.5.zip dist-repeat/mod-12.0.5.zip
+cmp --silent dist/mod-12.0.5.zip dist-repeat/mod-12.0.5.zip
 unzip -l dist/mod-12.0.5.zip
 ```
 
