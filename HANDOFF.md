@@ -22,8 +22,8 @@
 
 - Remove the inline configuration script from Twig and register the configuration behavior through GLPI's external JavaScript hook for CSP compatibility without raising the GLPI 12.0.0 minimum.
 - Expand CSP regression checks to detect nonce-less script tags, inline handlers, `javascript:` URLs and deprecated GLPI APIs, including quoted PHP option keys.
-- Build the installable ZIP once after the PHP 8.3–8.6 matrix, using a temporary staging/archive and atomically promote the validated `mod-12.0.5.zip`.
-- Build and validate the final ZIP independently on candidate and tag runs. Before release, require the tag-run ZIP SHA-256 to match the staging-tested candidate ZIP digest recorded in the approved release handoff. The release job uploads a uniquely named temporary asset, downloads and verifies its SHA-256, then renames the old stable asset to a run-specific backup before promoting the verified asset. If promotion fails, it restores the old stable name; the backup is deleted only after successful promotion.
+- Build the installable ZIP after the PHP 8.3–8.6 matrix with normalized file permissions, fixed UTC timestamps, sorted archive entries and ZIP extra fields removed. The package job builds it twice and requires a byte-for-byte match before uploading the candidate artifact.
+- Build and validate the final ZIP independently on candidate and tag runs. Before release, require the tag-run ZIP SHA-256 to match the staging-tested candidate ZIP digest recorded in the approved release handoff. The release job requires the tag-run ZIP hash to match the staging-tested candidate hash. Reproducible packaging keeps both builds byte-identical. It uploads a local ZIP copy under a unique name containing both `GITHUB_RUN_ID` and `GITHUB_RUN_ATTEMPT`, verifies the downloaded bytes, obtains numeric asset IDs from the REST API, and renames the old stable asset to a run-specific backup before promoting the verified asset. If promotion fails, it restores the old stable name; the backup is deleted only after successful promotion.
 - Update plugin metadata, version-checker fixtures, all six PO catalog headers and release documentation for version `12.0.5`.
 
 
@@ -46,11 +46,12 @@
 ## Manual validation required
 
 - Test on a real GLPI 12.0.x staging instance with saved assets and every upload type.
+- Test plugin configuration under both `/plugins/` and `/marketplace/`, including when GLPI is installed below a subdirectory such as `/glpi`.
 - Confirm previews of saved background, favicon and standard/theme logos render from fingerprinted controller URLs; after replacing each resource, verify its `?v=` value changes and the browser requests the new image.
 - Select/clear valid JPEG and PNG files; verify canvas preview and restoration.
 - Test ICO decoding in the target browser; if unsupported, confirm the safe filename fallback.
 - Confirm version check reports the latest stable release after an upgrade and does not reuse a cache from the previous plugin version.
-- Do not publish until the staging-tested candidate ZIP and tag-run ZIP have matching SHA-256 digests and the exact archive has been installed and tested on staging.
+- Test the exact candidate ZIP on staging, record its SHA-256 in repository variable `UI_BRANDING_STAGING_TESTED_SHA256`, and publish only when the deterministic tag-run ZIP has the same SHA-256.
 
 ## Repository layout standardization
 
