@@ -384,14 +384,14 @@ test('preview containers remain hidden when no file is selected', () => {
 test('release workflow publishes the final installation ZIP as a direct unwrapped file', () => {
     const workflow = fs.readFileSync(path.resolve(pluginRoot, '.github', 'workflows', 'ci.yml'), 'utf8');
     const xml = fs.readFileSync(path.join(pluginRoot, 'mod.xml'), 'utf8');
-    const version = xml.match(/<version>([^<]+)<\\/version>/)?.[1];
+    const version = xml.match(/<version>([^<]+)<\/version>/)?.[1];
     const packageStart = workflow.indexOf('  package:');
     const releaseStart = workflow.indexOf('  release:');
     const packageJob = workflow.slice(packageStart, releaseStart);
     const releaseJob = workflow.slice(releaseStart);
 
-    assert.match(version || '', /^\\d+\\.\\d+\\.\\d+$/);
-    assert.match(workflow, /tags:\\s*\\n\\s*- "12\\.0\\.\\*"/);
+    assert.match(version || '', /^\d+\.\d+\.\d+$/);
+    assert.match(workflow, /tags:\s*\n\s*- "12\.0\.\*"/);
     assert.ok(packageJob.includes('needs: validate'));
     assert.ok(packageJob.includes('outputs:'));
     assert.ok(packageJob.includes('Build and validate the final installation ZIP'));
@@ -402,7 +402,7 @@ test('release workflow publishes the final installation ZIP as a direct unwrappe
     assert.ok(workflow.includes('Test GLPI plugin route normalization'));
 
     assert.ok(packageJob.includes('Upload final installable ZIP as a direct file'));
-    assert.ok(packageJob.includes('path: ${{ runner.temp }}/final-artifact/mod-*.zip'));
+    assert.ok(packageJob.includes('path: $' + '{{ runner.temp }}/final-artifact/mod-*.zip'));
     assert.ok(packageJob.includes('archive: false'));
     assert.ok(packageJob.includes('Upload SHA-256 checksum as a direct file'));
     assert.ok(packageJob.includes('mod-*.zip.sha256'));
@@ -412,8 +412,8 @@ test('release workflow publishes the final installation ZIP as a direct unwrappe
     assert.doesNotMatch(packageJob, /ui-branding-installation-zip/);
 
     assert.ok(releaseJob.includes('needs: [validate, package]'));
-    assert.ok(releaseJob.includes('name: ${{ needs.package.outputs.archive_name }}'));
-    assert.ok(releaseJob.includes('EXPECTED_SHA256: ${{ needs.package.outputs.sha256 }}'));
+    assert.ok(releaseJob.includes('name: $' + '{{ needs.package.outputs.archive_name }}'));
+    assert.ok(releaseJob.includes('EXPECTED_SHA256: $' + '{{ needs.package.outputs.sha256 }}'));
     assert.ok(releaseJob.includes('Downloaded ZIP does not match the final package built by the package job.'));
     assert.ok(releaseJob.includes('actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333'));
     assert.doesNotMatch(releaseJob, /ui-branding-installation-zip/);
@@ -433,7 +433,7 @@ test('release workflow publishes the final installation ZIP as a direct unwrappe
     assert.doesNotMatch(releaseJob, /--clobber/);
     assert.doesNotMatch(workflow, /ui-branding-release/);
     assert.doesNotMatch(workflow, /Build release ZIP/);
-    assert.doesNotMatch(workflow, /12\\.0\\.4/);
+    assert.doesNotMatch(workflow, /12\.0\.4/);
 });
 
 test('favicon logic reuses the trusted server-rendered link and removes native duplicates', () => {
