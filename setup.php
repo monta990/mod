@@ -38,6 +38,7 @@ function plugin_init_mod(): void
  *   author: string,
  *   license: string,
  *   homepage: string,
+ *   csp_compliant: bool,
  *   requirements: array{
  *     glpi: array{min: string, max: string},
  *     php: array{min: string}
@@ -51,7 +52,8 @@ function plugin_version_mod(): array
         'version'      => PLUGIN_MOD_VERSION,
         'author'       => 'Edwin Elias Alvarez',
         'license'      => 'GPL-3.0-or-later',
-        'homepage'     => 'https://github.com/monta990/mod/',
+        'homepage'      => 'https://github.com/monta990/mod/',
+        'csp_compliant' => true,
         'requirements' => [
             'glpi' => [
                 'min' => PLUGIN_MOD_MIN_GLPI_VERSION,

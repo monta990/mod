@@ -4,6 +4,14 @@ All notable changes to UI Branding are documented here.
 
 ## [Unreleased]
 
+### Security
+- Declare GLPI CSP compatibility only after adding the required Twig nonce and automated CSP regression checks.
+- Add blocking checks for nonce-less scripts, inline event handlers, javascript: URLs and deprecated inline-script APIs.
+
+### Build and release
+- Derive the installation ZIP and Actions artifact names from the version in mod.xml.
+- Make release publication safe to rerun by replacing the existing versioned ZIP asset instead of trying to create a duplicate release.
+
 ## [12.0.4] - 2026-12-01
 
 ### Changed

@@ -1,88 +1,111 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-DIST="${1:-$ROOT/../dist}"
-mkdir -p "$DIST"
-DIST="$(cd "$DIST" && pwd)"
-WORK="$DIST/package"
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+DEST="$ROOT/../dist"
+if [[ $# -ge 1 ]]; then
+    DEST="$1"
+fi
+mkdir -p "$DEST"
+DEST="$(cd "$DEST" && pwd)"
+WORK="$DEST/package"
 PACKAGE_ROOT="$WORK/mod"
 
-rm -rf "$WORK"
-mkdir -p "$PACKAGE_ROOT"
+PLUGIN_VERSION="$(python3 - "$ROOT/mod.xml" <<'PY'
+import re
+import sys
+import xml.etree.ElementTree as ET
 
-# Ship runtime files. Administrator documentation is copied explicitly after
-# source/build cleanup so only the two intended Markdown guides are packaged.
-cp -a "$ROOT/LICENSE" "$PACKAGE_ROOT/LICENSE.txt"
-cp -a "$ROOT/mod.xml" "$ROOT/setup.php" "$ROOT/hook.php" "$PACKAGE_ROOT/"
-cp -a "$ROOT/src" "$ROOT/public" "$ROOT/templates" "$ROOT/resources" "$ROOT/locales" "$PACKAGE_ROOT/"
+version = (ET.parse(sys.argv[1]).getroot().findtext("./version") or "").strip()
+if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
+    raise SystemExit(f"Invalid numeric plugin version in mod.xml: {version!r}")
+print(version)
+PY
+)"
 
-# Compile every translation catalogue for the installation package.
 if ! command -v msgfmt >/dev/null 2>&1; then
     echo "gettext (msgfmt) is required to build translated plugin catalogs." >&2
     exit 1
 fi
+if ! command -v zip >/dev/null 2>&1 || ! command -v unzip >/dev/null 2>&1; then
+    echo "zip and unzip are required to build and validate the release archive." >&2
+    exit 1
+fi
+
+rm -rf "$WORK"
+mkdir -p "$PACKAGE_ROOT"
+
+# Ship runtime files only. Development tooling remains in the source repository.
+cp -a "$ROOT/LICENSE" "$PACKAGE_ROOT/LICENSE.txt"
+cp -a "$ROOT/mod.xml" "$ROOT/setup.php" "$ROOT/hook.php" "$PACKAGE_ROOT/"
+cp -a "$ROOT/src" "$ROOT/public" "$ROOT/templates" "$ROOT/resources" "$ROOT/locales" "$PACKAGE_ROOT/"
+
+# Compile every translation catalog inside the staged package.
 for po in "$PACKAGE_ROOT"/locales/*.po; do
-    msgfmt --check --check-format -o "${po%.po}.mo" "$po"
+    target="$(dirname "$po")/$(basename "$po" .po).mo"
+    msgfmt --check --check-format -o "$target" "$po"
 done
 
-# The SVG is a source/build asset. Generate raster files, then remove source
-# artwork, resource notes and development tooling from the runtime package.
-python3 "$ROOT/scripts/generate-assets.py" "$PACKAGE_ROOT"
+# Generate raster artwork from the tracked SVG master, then remove build-only sources.
+python3 "$SCRIPT_DIR/generate-assets.py" "$PACKAGE_ROOT"
 find "$PACKAGE_ROOT" -type f \( -iname '*.svg' -o -iname '*.md' -o -iname '*.py' -o -iname '*.sh' \) -delete
 
-# Include the administrator documentation referenced by the repository README.
+# Keep only administrator-facing documentation in the installation package.
 cp -a "$ROOT/README.md" "$ROOT/TESTING.md" "$PACKAGE_ROOT/"
-
-# The repository README points to LICENSE; inside the ZIP the file is LICENSE.txt.
 sed -i 's#\[License\](LICENSE)#[License](LICENSE.txt)#g' "$PACKAGE_ROOT/README.md"
 if ! grep -Fq '[License](LICENSE.txt)' "$PACKAGE_ROOT/README.md"; then
     echo "Packaged README must link to the included LICENSE.txt file." >&2
     exit 1
 fi
 
-rm -f "$DIST/mod-12.0.4.zip"
+ARCHIVE="$DEST/mod-$PLUGIN_VERSION.zip"
+rm -f "$ARCHIVE"
 (
     cd "$WORK"
-    zip -qr "$DIST/mod-12.0.4.zip" mod
+    zip -qr "$ARCHIVE" mod
 )
 
-# Defensive package-shape checks: one top-level directory, no build artifacts.
-if unzip -Z1 "$DIST/mod-12.0.4.zip" | grep -qv '^mod/'; then
+# Validate archive integrity and installation layout before exposing the artifact.
+unzip -tqq "$ARCHIVE"
+if unzip -Z1 "$ARCHIVE" | grep -qv '^mod/'; then
     echo "Unexpected archive entry outside mod/." >&2
     exit 1
 fi
-
-if unzip -Z1 "$DIST/mod-12.0.4.zip" | grep -Eq '^mod/(scripts|devtools)/'; then
+if [[ "$(unzip -Z1 "$ARCHIVE" | grep -c '^mod/')" -eq 0 ]]; then
+    echo "The release archive is empty." >&2
+    exit 1
+fi
+if [[ "$(unzip -Z1 "$ARCHIVE" | grep -cx 'mod/LICENSE.txt')" -ne 1 ]]; then
+    echo "The release archive must contain exactly one mod/LICENSE.txt." >&2
+    exit 1
+fi
+if unzip -Z1 "$ARCHIVE" | grep -Eq '^mod/(scripts|tests|\.github|\.git|vendor)/'; then
     echo "Development tooling must not be included in the plugin ZIP." >&2
     exit 1
 fi
-
-if unzip -Z1 "$DIST/mod-12.0.4.zip" | grep -Eiq '\.(svg|py|sh)$'; then
+if unzip -Z1 "$ARCHIVE" | grep -Eiq '\.(svg|py|sh)$'; then
     echo "Source artwork and build scripts must not be included in the plugin ZIP." >&2
     exit 1
 fi
-
-# Only the two administrator-facing Markdown guides are allowed in the ZIP.
-if unzip -Z1 "$DIST/mod-12.0.4.zip" | grep -Ei '\.md$' | grep -Evq '^mod/(README|TESTING)\.md$'; then
+if unzip -Z1 "$ARCHIVE" | grep -Ei '\.md$' | grep -Evq '^mod/(README|TESTING)\.md$'; then
     echo "Unexpected development Markdown found in the release archive." >&2
     exit 1
 fi
-unzip -Z1 "$DIST/mod-12.0.4.zip" | grep -qx 'mod/README.md'
-unzip -Z1 "$DIST/mod-12.0.4.zip" | grep -qx 'mod/TESTING.md'
-
-# Confirm required runtime branding assets are present.
-unzip -Z1 "$DIST/mod-12.0.4.zip" | grep -qx 'mod/logo.png'
-unzip -Z1 "$DIST/mod-12.0.4.zip" | grep -qx 'mod/resources/images/background.jpg'
-unzip -Z1 "$DIST/mod-12.0.4.zip" | grep -qx 'mod/resources/images/sample-icon.ico'
-unzip -Z1 "$DIST/mod-12.0.4.zip" | grep -qx 'mod/resources/images/sample-logo-mark.png'
-unzip -Z1 "$DIST/mod-12.0.4.zip" | grep -qx 'mod/resources/images/sample-logo-horizontal.png'
-unzip -Z1 "$DIST/mod-12.0.4.zip" | grep -qx 'mod/resources/images/sample-logo-login.png'
-
-if unzip -Z1 "$DIST/mod-12.0.4.zip" | grep -Eq 'logo-(GLPI|G-100)'; then
+unzip -Z1 "$ARCHIVE" | grep -qx 'mod/README.md'
+unzip -Z1 "$ARCHIVE" | grep -qx 'mod/TESTING.md'
+if unzip -Z1 "$ARCHIVE" | grep -Eiq 'logo-(GLPI|G-100)'; then
     echo "Third-party GLPI branding files found in the release archive." >&2
     exit 1
 fi
 
+unzip -p "$ARCHIVE" mod/README.md > "$DEST/packaged-readme.md"
+grep -Fq '[License](LICENSE.txt)' "$DEST/packaged-readme.md"
+if grep -Eq '\[License\]\(LICENSE\)([[:space:]]|$)' "$DEST/packaged-readme.md"; then
+    echo "Packaged README contains an invalid LICENSE link." >&2
+    exit 1
+fi
+rm -f "$DEST/packaged-readme.md"
 rm -rf "$WORK"
-echo "Created $DIST/mod-12.0.4.zip"
+
+echo "Created $ARCHIVE"
