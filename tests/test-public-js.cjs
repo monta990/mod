@@ -412,7 +412,11 @@ test('release workflow publishes the final installation ZIP as a direct unwrappe
     assert.doesNotMatch(packageJob, /ui-branding-installation-zip/);
 
     assert.ok(releaseJob.includes('needs: [validate, package]'));
-    assert.ok(releaseJob.includes('name:     assert.ok(releaseJob.includes('actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333'));
+    assert.ok(releaseJob.includes('name: $' + '{{ needs.package.outputs.archive_name }}'));
+    assert.ok(releaseJob.includes('skip-decompress: true'));
+    assert.ok(releaseJob.includes('EXPECTED_SHA256: $' + '{{ needs.package.outputs.sha256 }}'));
+    assert.ok(releaseJob.includes('Downloaded ZIP does not match the final package built by the package job.'));
+    assert.ok(releaseJob.includes('actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333'));
     assert.doesNotMatch(releaseJob, /ui-branding-installation-zip/);
     assert.ok(releaseJob.includes('gh release upload'));
     assert.ok(releaseJob.includes('gh release upload "$PLUGIN_VERSION" "$upload_path"'));
