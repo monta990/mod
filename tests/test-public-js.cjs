@@ -407,7 +407,7 @@ test('release workflow uploads one versioned final ZIP after the complete PHP ma
     assert.ok(releaseJob.includes('Downloaded ZIP does not match the final package built by the package job.'));
     assert.ok(releaseJob.includes('actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333'));
     assert.ok(releaseJob.includes('gh release upload'));
-    assert.ok(releaseJob.includes('gh release upload "$PLUGIN_VERSION" "$archive"'));
+    assert.ok(releaseJob.includes('gh release upload "$PLUGIN_VERSION" "$upload_path"'));
     assert.ok(releaseJob.includes('cp -- "$archive" "$upload_path"'));
     assert.ok(releaseJob.includes('GITHUB_RUN_ATTEMPT'));
     assert.doesNotMatch(releaseJob, /--asset-name/);
