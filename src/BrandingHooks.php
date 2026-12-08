@@ -62,6 +62,8 @@ final class BrandingHooks
         // Load upload-preview logic only on the plugin configuration route.
         $requestPath = parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH);
         $configPath = parse_url(Paths::getConfigUrl(), PHP_URL_PATH);
+        $requestPath = self::normalizePluginRoutePath($requestPath);
+        $configPath = self::normalizePluginRoutePath($configPath);
         $isConfigurationPage = is_string($requestPath)
             && is_string($configPath)
             && rtrim($requestPath, '/') === rtrim($configPath, '/');
@@ -86,6 +88,22 @@ final class BrandingHooks
         if ($title !== '') {
             $CFG_GLPI['app_name'] = $title;
         }
+    }
+
+    /**
+     * Normalize GLPI's plugin installation prefix without broadening route matching.
+     */
+    private static function normalizePluginRoutePath(mixed $path): mixed
+    {
+        if (!is_string($path)) {
+            return $path;
+        }
+
+        return preg_replace(
+            '#^(/(?:marketplace|plugins)/)mod(?=/|$)#',
+            '/plugins/mod',
+            $path,
+        );
     }
 
     /**
