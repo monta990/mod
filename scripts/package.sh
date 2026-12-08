@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+export LC_ALL=C
+export TZ=UTC
+
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 OUTPUT_DIR="$ROOT/../dist"
@@ -63,12 +66,19 @@ if ! grep -Fq '[License](LICENSE.txt)' "$PACKAGE_ROOT/README.md"; then
     exit 1
 fi
 
-# Build to a temporary archive first. The existing final ZIP is replaced only
-# after every integrity, structure, and required-file check has passed.
+# Normalize permissions and timestamps so candidate and tag builds produce
+# identical ZIP bytes from identical staged content.
+find "$PACKAGE_ROOT" -type d -exec chmod 755 {} +
+find "$PACKAGE_ROOT" -type f -exec chmod 644 {} +
+find "$PACKAGE_ROOT" -exec touch -h -t 198001010000 {} +
+
+# Build entries in a stable bytewise order and omit host-specific extra fields.
+# The fixed UTC timestamp and normalized modes make the ZIP reproducible.
 rm -f "$TEMP_ARCHIVE"
 (
     cd "$WORK"
-    zip -qr "$TEMP_ARCHIVE" mod
+    mapfile -d '' package_entries < <(find mod -print0 | LC_ALL=C sort -z)
+    TZ=UTC zip -X -q -9 "$TEMP_ARCHIVE" "${package_entries[@]}"
 )
 
 unzip -tqq "$TEMP_ARCHIVE"
