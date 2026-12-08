@@ -5,7 +5,7 @@
 - Candidate version: `12.0.5`.
 - Base version: `12.0.4`.
 - Target platform: GLPI 12.0.x and PHP 8.3 or newer.
-- Branch: `fix/csp-idempotent-release-12.0.4`.
+- Branch: `fix/csp-idempotent-release-12.0.5`.
 - Status: release-candidate PR for GLPI CSP compatibility, final installation-package generation and the `12.0.5` version bump. Keep the PR open until the complete CI/security matrix and the exact `mod-12.0.5.zip` artifact are validated.
 
 ## Changes in this candidate
@@ -23,7 +23,7 @@
 - Remove the inline configuration script from Twig and register the configuration behavior through GLPI's external JavaScript hook for CSP compatibility without raising the GLPI 12.0.0 minimum.
 - Expand CSP regression checks to detect nonce-less script tags, inline handlers, `javascript:` URLs and deprecated GLPI APIs, including quoted PHP option keys.
 - Build the installable ZIP once after the PHP 8.3–8.6 matrix, using a temporary staging/archive and atomically promote the validated `mod-12.0.5.zip`.
-- Upload only the final installable ZIP as the Actions artifact and verify its SHA-256 before publishing the same bytes as the GitHub Release asset.
+- Build and validate the final ZIP independently on candidate and tag runs. Before release, require the tag-run ZIP SHA-256 to match the staging-tested candidate ZIP digest recorded in the approved release handoff. The release job uploads a temporary asset, verifies the downloaded bytes, and only then replaces the stable versioned asset.
 - Update plugin metadata, version-checker fixtures, all six PO catalog headers and release documentation for version `12.0.5`.
 
 
@@ -50,7 +50,7 @@
 - Select/clear valid JPEG and PNG files; verify canvas preview and restoration.
 - Test ICO decoding in the target browser; if unsupported, confirm the safe filename fallback.
 - Confirm version check reports the latest stable release after an upgrade and does not reuse a cache from the previous plugin version.
-- Do not publish until the exact CI-built `mod-12.0.5.zip` is installed and tested on staging.
+- Do not publish until the staging-tested candidate ZIP and tag-run ZIP have matching SHA-256 digests and the exact archive has been installed and tested on staging.
 
 ## Repository layout standardization
 
@@ -66,4 +66,4 @@
 2. Confirm all required CI and Security Analysis jobs pass on its exact head commit.
 3. Install and test the exact build artifact on GLPI 12.0.x staging.
 4. Merge only after review and functional verification.
-5. Create numeric tag `12.0.5` and publish the matching release asset.
+5. Record the staging-tested candidate ZIP SHA-256 in the repository variable `UI_BRANDING_STAGING_TESTED_SHA256`, create numeric tag `12.0.5`, and require the tag-run ZIP to match that digest before publication.
