@@ -70,6 +70,8 @@ $expect(
     && str_contains($workflow, 'gh release upload')
     && str_contains($workflow, 'upload --asset-name')
     && str_contains($workflow, 'UI_BRANDING_STAGING_TESTED_SHA256')
+    && str_contains($workflow, 'temporary asset')
+    && str_contains($workflow, 'delete-asset')
     && !str_contains($workflow, '--clobber')
     && !str_contains($workflow, 'ui-branding-release')
     && !str_contains($workflow, 'Build release ZIP'),
