@@ -71,7 +71,9 @@ $expect(
     && str_contains($workflow, '--asset-name "$temporary_asset"')
     && str_contains($workflow, 'UI_BRANDING_STAGING_TESTED_SHA256')
     && str_contains($workflow, 'temporary asset')
-    && str_contains($workflow, 'delete-asset')
+    && str_contains($workflow, 'gh release download')
+    && str_contains($workflow, '--method PATCH')
+    && str_contains($workflow, 'backup_asset')
     && !str_contains($workflow, '--clobber')
     && !str_contains($workflow, 'ui-branding-release')
     && !str_contains($workflow, 'Build release ZIP'),
