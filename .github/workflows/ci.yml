@@ -331,6 +331,7 @@ jobs:
           EXPECTED_ARCHIVE_NAME: ${{ needs.package.outputs.archive_name }}
           EXPECTED_SHA256: ${{ needs.package.outputs.sha256 }}
           PLUGIN_VERSION: ${{ env.PLUGIN_VERSION }}
+          STAGING_TESTED_SHA256: ${{ vars.UI_BRANDING_STAGING_TESTED_SHA256 }}
         run: |
           set -euo pipefail
           archive="dist/$EXPECTED_ARCHIVE_NAME"
