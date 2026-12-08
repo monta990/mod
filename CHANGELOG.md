@@ -8,6 +8,10 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+---
+
+## [12.0.5] — 2026-12-08
+
 ### Security and compatibility
 
 - **GLPI Content Security Policy** — remove the inline configuration-page script and register the required behavior through GLPI's JavaScript hook. This lets GLPI apply its CSP nonce to the external asset while retaining compatibility with the declared GLPI 12.0.0 minimum version.
