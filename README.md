@@ -127,4 +127,3 @@ The editable SVG master, asset-generation scripts, CI/security tooling and other
 - [Changelog](https://github.com/monta990/mod/blob/main/CHANGELOG.md)
 - [License](LICENSE)
 
-UI Branding 12.0.4 — GLPI 12.0.x.
