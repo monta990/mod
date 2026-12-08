@@ -335,7 +335,53 @@ jobs:
           unzip -Z1 "$final_archive" > "$listing"
           grep -qx 'mod/mod.xml' "$listing"
           grep -qx 'mod/setup.php' "$listing"
-          if grep -Eiq '[.]zip
+          if grep -Eiq '[.]zip' "$listing"; then
+            echo "Nested ZIP detected in the final installation archive." >&2
+            exit 1
+          fi
+
+          echo "Final installable ZIP: $final_archive"
+          echo "SHA-256: $actual_sha256"
+          ls -l "$final_dir"
+
+      - name: Upload final installable ZIP as a direct file
+        id: upload-deliverable
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ runner.temp }}/final-artifact/mod-*.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Upload SHA-256 checksum as a direct file
+        id: upload-checksum
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ runner.temp }}/final-artifact/mod-*.zip.sha256
+          archive: false
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Publish direct download links and SHA-256 in the workflow summary
+        env:
+          ZIP_URL: ${{ steps.upload-deliverable.outputs.artifact-url }}
+          CHECKSUM_URL: ${{ steps.upload-checksum.outputs.artifact-url }}
+          PACKAGE_SHA256: ${{ steps.package.outputs.sha256 }}
+          PLUGIN_VERSION: ${{ env.PLUGIN_VERSION }}
+        run: |
+          set -euo pipefail
+          test -n "$ZIP_URL"
+          test -n "$CHECKSUM_URL"
+          {
+            printf '## UI Branding %s — installable package\\n\\n' "$PLUGIN_VERSION"
+            printf '%s\\n' "- [Download mod-$PLUGIN_VERSION.zip]($ZIP_URL)"
+            printf '%s\\n' "- [Download SHA-256 checksum]($CHECKSUM_URL)"
+            printf '\\n'
+            printf -- '- **SHA-256:** %s\\n' "$PACKAGE_SHA256"
+            printf '%s\\n' '- **Packaging:** direct file upload (archive: false); no ZIP wrapper or nested ZIP'
+            printf '%s\\n' '- **Retention:** 90 days'
+          } >> "$GITHUB_STEP_SUMMARY"
+
   release:
     if: github.ref_type == 'tag'
     needs: [validate, package]
