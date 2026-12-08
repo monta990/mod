@@ -102,6 +102,9 @@ jobs:
             'GlpiPlugin\Mod' \
             "$GITHUB_WORKSPACE/glpi/vendor/autoload.php"
 
+      - name: Check GLPI CSP compatibility
+        run: php "$GITHUB_WORKSPACE/tests/test-csp-compliance.php"
+
       - name: PHP-CS-Fixer baseline — GLPI @PER-CS3x0
         env:
           PLUGIN_SOURCE_ROOT: ${{ github.workspace }}

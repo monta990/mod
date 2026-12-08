@@ -21,4 +21,6 @@ This policy concerns plugin release versions. It does not prohibit the `v` text 
 
 ## Automation
 
-Release workflows must trigger on the numeric tag and compare `github.ref` with `refs/tags/<version>`. Release validation should fail when a leading `v` is introduced into the plugin release tag.
+The workflow derives the release version from the root `mod.xml` file and verifies that a pushed numeric tag exactly matches it. For this GLPI 12.0.x plugin, tag triggers use the `12.0.*` pattern; do not hardcode the current patch version in workflow or packaging scripts.
+
+The ZIP filename and Actions artifact name must be derived from the same parsed version. Validate the ZIP before uploading it. Publishing must be idempotent: create a GitHub Release when the tag has no release; when the release already exists, replace only the matching ZIP asset with `gh release upload --clobber` rather than failing on a duplicate release.

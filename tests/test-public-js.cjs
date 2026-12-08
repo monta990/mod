@@ -319,12 +319,18 @@ test('preview containers remain hidden when no file is selected', () => {
     );
 });
 
-test('release workflow gates publication on the exact numeric tag', () => {
+test('release workflow derives the numeric tag and ZIP filename from mod.xml', () => {
     const workflow = fs.readFileSync(path.resolve(pluginRoot, '.github', 'workflows', 'ci.yml'), 'utf8');
+    const xml = fs.readFileSync(path.join(pluginRoot, 'mod.xml'), 'utf8');
+    const version = xml.match(/<version>([^<]+)<\/version>/)?.[1];
 
-    assert.match(workflow, /if: github\.ref == 'refs\/tags\/12\.0\.4'/);
-    assert.doesNotMatch(workflow, /startsWith\(github\.ref/);
-    assert.doesNotMatch(workflow, /v12\.0\.4/);
+    assert.match(version || '', /^\d+\.\d+\.\d+$/);
+    assert.match(workflow, /tags:\s*\n\s*- "12\.0\.\*"/);
+    assert.match(workflow, /if: github\.ref_type == 'tag'/);
+    assert.match(workflow, /mod-\$PLUGIN_VERSION\.zip/);
+    assert.match(workflow, /gh release upload/);
+    assert.match(workflow, /--clobber/);
+    assert.doesNotMatch(workflow, /12\.0\.4/);
 });
 
 test('favicon logic reuses the trusted server-rendered link and removes native duplicates', () => {

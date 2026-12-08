@@ -323,7 +323,7 @@
     }
 </style>
 
-<script>
+<script nonce="{{ csp_nonce() }}">
     document.addEventListener('DOMContentLoaded', () => {
         const selector = document.querySelector("select[name='use_theme_logos']");
         const themeSection = document.getElementById('theme-logos-section');
