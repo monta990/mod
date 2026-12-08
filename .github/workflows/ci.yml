@@ -416,6 +416,7 @@ jobs:
         with:
           name: ${{ needs.package.outputs.archive_name }}
           path: dist
+          skip-decompress: true
 
       - name: Verify the exact final ZIP to be published
         env:
