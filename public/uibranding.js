@@ -141,9 +141,33 @@
         });
     }
 
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', initFilePreviews, { once: true });
-    } else {
+    function initThemeLogoSections() {
+        var selector = document.querySelector("select[name='use_theme_logos']");
+        var themeSection = document.getElementById('theme-logos-section');
+        var standardSection = document.getElementById('default-logos-section');
+
+        if (!selector || !themeSection || !standardSection) {
+            return;
+        }
+
+        function updateSections() {
+            var enabled = selector.value === '1';
+            themeSection.style.display = enabled ? '' : 'none';
+            standardSection.style.display = enabled ? 'none' : '';
+        }
+
+        selector.addEventListener('change', updateSections);
+        updateSections();
+    }
+
+    function init() {
         initFilePreviews();
+        initThemeLogoSections();
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', init, { once: true });
+    } else {
+        init();
     }
 })();

@@ -137,6 +137,9 @@ function createPreviewFixture() {
         addEventListener(name, callback) {
             documentListeners[name] = callback;
         },
+        querySelector() {
+            return null;
+        },
         querySelectorAll() {
             return [input];
         },
@@ -152,6 +155,60 @@ async function flushPromises() {
     await new Promise((resolve) => setImmediate(resolve));
     await Promise.resolve();
 }
+
+test('theme logo sections toggle using the hook-loaded external JavaScript', () => {
+    const selector = new FakeElement('select');
+    selector.value = '0';
+    const themeSection = new FakeElement('div');
+    const standardSection = new FakeElement('div');
+    const documentListeners = Object.create(null);
+
+    const document = {
+        readyState: 'loading',
+        addEventListener(name, callback) {
+            documentListeners[name] = callback;
+        },
+        querySelectorAll() {
+            return [];
+        },
+        querySelector(query) {
+            assert.equal(query, "select[name='use_theme_logos']");
+            return selector;
+        },
+        getElementById(id) {
+            if (id === 'theme-logos-section') return themeSection;
+            if (id === 'default-logos-section') return standardSection;
+            return null;
+        },
+    };
+
+    runScript(readPluginScript('uibranding.js'), { document });
+    documentListeners.DOMContentLoaded();
+
+    assert.equal(themeSection.style.display, 'none');
+    assert.equal(standardSection.style.display, '');
+
+    selector.value = '1';
+    selector.dispatch('change');
+    assert.equal(themeSection.style.display, '');
+    assert.equal(standardSection.style.display, 'none');
+
+    selector.value = '0';
+    selector.dispatch('change');
+    assert.equal(themeSection.style.display, 'none');
+    assert.equal(standardSection.style.display, '');
+});
+
+test('GLPI 12.0.0 compatibility uses a hook-loaded script rather than csp_nonce in Twig', () => {
+    const template = fs.readFileSync(path.join(pluginRoot, 'templates', 'uibranding.html.twig'), 'utf8');
+    const hooks = fs.readFileSync(path.join(pluginRoot, 'src', 'BrandingHooks.php'), 'utf8');
+
+    assert.doesNotMatch(template, /<script\b|csp_nonce\s*\(/i);
+    assert.match(hooks, /Hooks::ADD_JAVASCRIPT/);
+    assert.match(hooks, /\$javascript\[\] = 'uibranding\.js'/);
+    assert.ok(fs.existsSync(path.join(pluginRoot, 'public', 'uibranding.js')));
+});
+
 
 test('saved previews remain visible and selected images are rendered on canvas', async () => {
     const fixture = createPreviewFixture();
@@ -319,18 +376,26 @@ test('preview containers remain hidden when no file is selected', () => {
     );
 });
 
-test('release workflow derives the numeric tag and ZIP filename from mod.xml', () => {
+test('release workflow uploads one versioned final ZIP after the complete PHP matrix', () => {
     const workflow = fs.readFileSync(path.resolve(pluginRoot, '.github', 'workflows', 'ci.yml'), 'utf8');
     const xml = fs.readFileSync(path.join(pluginRoot, 'mod.xml'), 'utf8');
-    const version = xml.match(/<version>([^<]+)<\/version>/)?.[1];
+    const version = xml.match(/<version>([^<]+)<\\/version>/)?.[1];
+    const packageJob = workflow.slice(workflow.indexOf('  package:'));
+    const releaseJob = workflow.slice(workflow.indexOf('  release:'));
 
-    assert.match(version || '', /^\d+\.\d+\.\d+$/);
-    assert.match(workflow, /tags:\s*\n\s*- "12\.0\.\*"/);
-    assert.match(workflow, /if: github\.ref_type == 'tag'/);
-    assert.match(workflow, /mod-\$PLUGIN_VERSION\.zip/);
-    assert.match(workflow, /gh release upload/);
-    assert.match(workflow, /--clobber/);
-    assert.doesNotMatch(workflow, /12\.0\.4/);
+    assert.match(version || '', /^\\d+\\.\\d+\\.\\d+$/);
+    assert.match(workflow, /tags:\\s*\\n\\s*- "12\\.0\\.\\*"/);
+    assert.ok(packageJob.includes('needs: validate'));
+    assert.ok(packageJob.includes('name: ui-branding-${{ env.PLUGIN_VERSION }}'));
+    assert.ok(packageJob.includes('path: dist/mod-${{ env.PLUGIN_VERSION }}.zip'));
+    assert.ok(packageJob.includes('Build final installation ZIP'));
+    assert.ok(releaseJob.includes('needs: [validate, package]'));
+    assert.ok(releaseJob.includes('actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333'));
+    assert.ok(releaseJob.includes('gh release upload'));
+    assert.ok(releaseJob.includes('--clobber'));
+    assert.doesNotMatch(workflow, /ui-branding-release/);
+    assert.doesNotMatch(workflow, /Build release ZIP/);
+    assert.doesNotMatch(workflow, /12\\.0\\.4/);
 });
 
 test('favicon logic reuses the trusted server-rendered link and removes native duplicates', () => {

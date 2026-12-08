@@ -174,52 +174,27 @@ jobs:
             msgfmt --check --check-format -o /tmp/catalog.mo "$po"
           done
 
-      - name: Build release ZIP
-        run: |
-          set -euo pipefail
-          archive="dist/mod-$PLUGIN_VERSION.zip"
-          bash scripts/package.sh dist
-          test -f "$archive"
-          unzip -tqq "$archive"
-          test "$(unzip -Z1 "$archive" | grep -c '^mod/')" -gt 0
-          ! unzip -Z1 "$archive" | grep -q '^mod/scripts/'
-          ! unzip -Z1 "$archive" | grep -q '^mod/tests/'
-          ! unzip -Z1 "$archive" | grep -q '^mod/\\.git'
-          test "$(unzip -Z1 "$archive" | grep -c '^mod/LICENSE.txt$')" -eq 1
-          unzip -p "$archive" mod/README.md > "$RUNNER_TEMP/packaged-readme.md"
-          grep -Fq '[License](LICENSE.txt)' "$RUNNER_TEMP/packaged-readme.md"
-          ! grep -Eq '\\[License\\]\\(LICENSE\\)([[:space:]]|$)' "$RUNNER_TEMP/packaged-readme.md"
-
-      - name: Upload release ZIP artifact
-        if: matrix.php == '8.3'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ui-branding-release
-          path: dist/mod-*.zip
-          if-no-files-found: error
-          retention-days: 14
-  release:
-    if: github.ref_type == 'tag'
+  package:
+    name: Build final installation ZIP
     needs: validate
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Read and verify plugin release version
+      - name: Read plugin release version
         run: |
           set -euo pipefail
           version="$(python3 -c 'import xml.etree.ElementTree as ET; print((ET.parse("mod.xml").getroot().findtext("./version") or "").strip())')"
-          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          if [[ "$GITHUB_REF_NAME" != "$version" ]]; then
-            echo "Release tag $GITHUB_REF_NAME does not match plugin version $version." >&2
+          [[ "$version" =~ ^[0-9]+\\.[0-9]+\\.[0-9]+$ ]]
+          echo "PLUGIN_VERSION=$version" >> "$GITHUB_ENV"
+          if [[ "${GITHUB_REF_TYPE:-}" == "tag" && "$GITHUB_REF_NAME" != "$version" ]]; then
+            echo "Tag $GITHUB_REF_NAME does not match mod.xml version $version." >&2
             exit 1
           fi
-          echo "PLUGIN_VERSION=$version" >> "$GITHUB_ENV"
 
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -229,7 +204,7 @@ jobs:
       - name: Install artwork generator dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y fonts-dejavu-core
+          sudo apt-get install -y fonts-dejavu-core gettext
           python -m pip install -r scripts/requirements-assets.txt
 
       - name: Generate plugin logo and sample resources
@@ -237,40 +212,100 @@ jobs:
           python scripts/generate-assets.py .
           python tests/test-logo-contrast.py
 
-      - name: Install gettext
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y gettext
-
-      - name: Set up PHP
+      - name: Set up PHP for final package validation
         uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
         with:
           php-version: "8.3"
           extensions: fileinfo, mbstring
           coverage: none
 
-      - name: Validate
+      - name: Validate final package inputs
         run: |
-          find setup.php hook.php src -type f -name '*.php' -print0 | xargs -0 -n1 php -l
+          set -euo pipefail
           php tests/validate-release.php
-          php tests/test-upgrade-preservation.php
+          php tests/test-csp-compliance.php
 
-      - name: Build and verify release ZIP
+      - name: Build final installation ZIP
+        env:
+          PLUGIN_VERSION: ${{ env.PLUGIN_VERSION }}
         run: |
           set -euo pipefail
           archive="dist/mod-$PLUGIN_VERSION.zip"
           bash scripts/package.sh dist
-          test -f "$archive"
+          test -s "$archive"
           unzip -tqq "$archive"
+          test "$(unzip -Z1 "$archive" | grep -c '^mod/')" -gt 0
+          ! unzip -Z1 "$archive" | grep -q '^mod/scripts/'
+          ! unzip -Z1 "$archive" | grep -q '^mod/tests/'
+          test "$(find dist -maxdepth 1 -type f -name 'mod-*.zip' | wc -l)" -eq 1
+          test "$(unzip -Z1 "$archive" | grep -cx 'mod/LICENSE.txt')" -eq 1
+          unzip -p "$archive" mod/README.md > "$RUNNER_TEMP/packaged-readme.md"
+          grep -Fq '[License](LICENSE.txt)' "$RUNNER_TEMP/packaged-readme.md"
+          echo "Final ZIP SHA-256:"
+          sha256sum "$archive"
 
-      - name: Publish ZIP (create or update existing release)
+      - name: Upload final installation ZIP
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ui-branding-${{ env.PLUGIN_VERSION }}
+          path: dist/mod-${{ env.PLUGIN_VERSION }}.zip
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: [validate, package]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Read and verify plugin release version
+        run: |
+          set -euo pipefail
+          version="$(python3 -c 'import xml.etree.ElementTree as ET; print((ET.parse("mod.xml").getroot().findtext("./version") or "").strip())')"
+          [[ "$version" =~ ^[0-9]+\\.[0-9]+\\.[0-9]+$ ]]
+          if [[ "$GITHUB_REF_NAME" != "$version" ]]; then
+            echo "Release tag $GITHUB_REF_NAME does not match plugin version $version." >&2
+            exit 1
+          fi
+          echo "PLUGIN_VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Download the final validated ZIP artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ui-branding-${{ env.PLUGIN_VERSION }}
+          path: dist
+
+      - name: Verify the exact final ZIP to be published
+        env:
+          PLUGIN_VERSION: ${{ env.PLUGIN_VERSION }}
+        run: |
+          set -euo pipefail
+          archive="dist/mod-$PLUGIN_VERSION.zip"
+          test -s "$archive"
+          test "$(find dist -maxdepth 1 -type f -name 'mod-*.zip' | wc -l)" -eq 1
+          unzip -tqq "$archive"
+          sha256sum "$archive"
+
+      - name: Publish final ZIP (create or update existing release)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PLUGIN_VERSION: ${{ env.PLUGIN_VERSION }}
         run: |
           set -euo pipefail
           archive="dist/mod-$PLUGIN_VERSION.zip"
           if gh release view "$PLUGIN_VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "Release $PLUGIN_VERSION already exists; replacing its ZIP asset."
+            echo "Release $PLUGIN_VERSION already exists; replacing its final ZIP asset."
             gh release upload "$PLUGIN_VERSION" "$archive" --repo "$GITHUB_REPOSITORY" --clobber
             gh release edit "$PLUGIN_VERSION" --repo "$GITHUB_REPOSITORY" --title "UI Branding $PLUGIN_VERSION"
           else

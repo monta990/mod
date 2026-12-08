@@ -5,6 +5,15 @@ All notable changes to UI Branding are documented here.
 ## [Unreleased]
 
 ### Security
+- Load configuration behavior from the existing GLPI `ADD_JAVASCRIPT` hook instead of calling `csp_nonce()` from Twig, preserving compatibility with the declared GLPI 12.0.0 minimum while GLPI adds nonces to hook-loaded assets on CSP-enabled releases.
+- Extend CSP regression checks to reject quoted and unquoted deprecated PHP option keys and add scanner fixtures, including `Html::getCheckbox()`.
+
+### Build and release
+- Build the installation ZIP once, after the entire PHP matrix succeeds, and publish that same final artifact to Actions and the GitHub Release.
+- Version the Actions artifact name from `mod.xml` and reuse the downloaded artifact bytes during Release publication.
+- Increase Composer's HTTP stall timeout in the GLPI static-analysis job to tolerate slow upstream dependency archives.
+
+### Security
 - Declare GLPI CSP compatibility only after adding the required Twig nonce and automated CSP regression checks.
 - Add blocking checks for nonce-less scripts, inline event handlers, javascript: URLs and deprecated inline-script APIs.
 

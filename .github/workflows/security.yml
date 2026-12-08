@@ -81,6 +81,8 @@ jobs:
 
       - name: Install GLPI development analysis tools
         working-directory: glpi
+        env:
+          COMPOSER_HTTP_STALL_TIMEOUT: "120"
         run: |
           composer install \
             --no-interaction \
