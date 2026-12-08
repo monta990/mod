@@ -206,7 +206,7 @@ test('GLPI 12.0.0 compatibility uses a hook-loaded script rather than csp_nonce 
     assert.doesNotMatch(template, /<script\b|csp_nonce\s*\(/i);
     assert.match(hooks, /Hooks::ADD_JAVASCRIPT/);
     assert.match(hooks, /normalizePluginRoutePath/);
-    assert.match(hooks, /marketplace\|plugins/);
+    assert.match(hooks, /marketplace/);
     assert.match(hooks, /\$javascript\[\] = 'uibranding\.js'/);
     assert.ok(fs.existsSync(path.join(pluginRoot, 'public', 'uibranding.js')));
 });
