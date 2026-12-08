@@ -165,14 +165,15 @@ jobs:
       - name: Test GitHub version checker cache invalidation
         run: php tests/test-github-version-checker.php
 
+      - name: Compile and validate gettext catalogs
+        run: |
+          set -euo pipefail
+          for po in locales/*.po; do
+            msgfmt --check --check-format -o "${po%.po}.mo" "$po"
+          done
+
       - name: Validate release metadata and folder layout
         run: php tests/validate-release.php
-
-      - name: Validate gettext catalogs
-        run: |
-          for po in locales/*.po; do
-            msgfmt --check --check-format -o /tmp/catalog.mo "$po"
-          done
 
   package:
     name: Build final installation ZIP
@@ -221,6 +222,13 @@ jobs:
           php-version: "8.3"
           extensions: fileinfo, mbstring
           coverage: none
+
+      - name: Compile gettext catalogs for final package validation
+        run: |
+          set -euo pipefail
+          for po in locales/*.po; do
+            msgfmt --check --check-format -o "${po%.po}.mo" "$po"
+          done
 
       - name: Validate final package inputs
         run: |
