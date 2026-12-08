@@ -13,7 +13,7 @@
     </requirements>
     <versions>
         <version>
-            <num>12.0.4</num>
+            <num>12.0.5</num>
             <compatibility>~12.0.0</compatibility>
             <download_url>https://github.com/monta990/mod/releases</download_url>
         </version>
