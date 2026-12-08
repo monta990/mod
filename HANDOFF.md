@@ -23,7 +23,7 @@
 - Remove the inline configuration script from Twig and register the configuration behavior through GLPI's external JavaScript hook for CSP compatibility without raising the GLPI 12.0.0 minimum.
 - Expand CSP regression checks to detect nonce-less script tags, inline handlers, `javascript:` URLs and deprecated GLPI APIs, including quoted PHP option keys.
 - Build the installable ZIP once after the PHP 8.3–8.6 matrix, using a temporary staging/archive and atomically promote the validated `mod-12.0.5.zip`.
-- Build and validate the final ZIP independently on candidate and tag runs. Before release, require the tag-run ZIP SHA-256 to match the staging-tested candidate ZIP digest recorded in the approved release handoff. The release job uploads a temporary asset, verifies the downloaded bytes, and only then replaces the stable versioned asset.
+- Build and validate the final ZIP independently on candidate and tag runs. Before release, require the tag-run ZIP SHA-256 to match the staging-tested candidate ZIP digest recorded in the approved release handoff. The release job uploads a uniquely named temporary asset, downloads and verifies its SHA-256, then renames the old stable asset to a run-specific backup before promoting the verified asset. If promotion fails, it restores the old stable name; the backup is deleted only after successful promotion.
 - Update plugin metadata, version-checker fixtures, all six PO catalog headers and release documentation for version `12.0.5`.
 
 
