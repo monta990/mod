@@ -355,7 +355,7 @@ jobs:
             exit 1
           fi
 
-      - name: Publish final ZIP (create or update existing release)
+      - name: Publish final ZIP (safely replace existing release asset)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PLUGIN_VERSION: ${{ env.PLUGIN_VERSION }}
@@ -364,23 +364,57 @@ jobs:
           set -euo pipefail
           archive="dist/mod-$PLUGIN_VERSION.zip"
           stable_asset="mod-$PLUGIN_VERSION.zip"
-          temporary_asset="mod-$PLUGIN_VERSION.zip.pending"
+          temporary_asset="mod-$PLUGIN_VERSION.zip.pending-$GITHUB_RUN_ID"
+          backup_asset="mod-$PLUGIN_VERSION.zip.previous-$GITHUB_RUN_ID"
 
           if gh release view "$PLUGIN_VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "Release exists; uploading a temporary asset before replacing the stable ZIP."
-            gh release upload "$PLUGIN_VERSION" "$archive" --repo "$GITHUB_REPOSITORY" --asset-name "$temporary_asset"
-            asset_api_url="$(gh release view "$PLUGIN_VERSION" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[] | select(.name == "'$temporary_asset'") | .url' | head -n 1)"
-            test -n "$asset_api_url"
-            verified="$RUNNER_TEMP/$stable_asset.pending"
-            gh api "$asset_api_url" --header 'Accept: application/octet-stream' > "$verified"
+            echo "Uploading the replacement under a unique temporary name."
+            gh release upload "$PLUGIN_VERSION" "$archive" \
+              --repo "$GITHUB_REPOSITORY" \
+              --asset-name "$temporary_asset"
+
+            verify_dir="$RUNNER_TEMP/release-asset-verification"
+            mkdir -p "$verify_dir"
+            gh release download "$PLUGIN_VERSION" \
+              --repo "$GITHUB_REPOSITORY" \
+              --pattern "$temporary_asset" \
+              --dir "$verify_dir"
+            verified="$verify_dir/$temporary_asset"
+            test -s "$verified"
             uploaded_sha256="$(sha256sum "$verified" | awk '{print $1}')"
             if [[ "$uploaded_sha256" != "$EXPECTED_SHA256" ]]; then
               echo "Temporary asset digest mismatch; existing release asset remains untouched." >&2
               exit 1
             fi
-            gh release delete-asset "$stable_asset" "$PLUGIN_VERSION" --repo "$GITHUB_REPOSITORY" --yes
-            gh release upload "$PLUGIN_VERSION" "$verified" --repo "$GITHUB_REPOSITORY" --asset-name "$stable_asset"
-            gh release delete-asset "$temporary_asset" "$PLUGIN_VERSION" --repo "$GITHUB_REPOSITORY" --yes
+
+            assets="$(gh release view "$PLUGIN_VERSION" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets')"
+            temporary_asset_id="$(jq -r --arg name "$temporary_asset" '.[] | select(.name == $name) | .id' <<< "$assets")"
+            stable_asset_id="$(jq -r --arg name "$stable_asset" '.[] | select(.name == $name) | .id' <<< "$assets")"
+            test -n "$temporary_asset_id"
+
+            if [[ -n "$stable_asset_id" ]]; then
+              gh api --method PATCH \
+                "repos/$GITHUB_REPOSITORY/releases/assets/$stable_asset_id" \
+                -f name="$backup_asset"
+            fi
+
+            if ! gh api --method PATCH \
+              "repos/$GITHUB_REPOSITORY/releases/assets/$temporary_asset_id" \
+              -f name="$stable_asset"; then
+              echo "Could not promote the verified replacement asset; attempting to restore the previous stable asset." >&2
+              if [[ -n "$stable_asset_id" ]]; then
+                gh api --method PATCH \
+                  "repos/$GITHUB_REPOSITORY/releases/assets/$stable_asset_id" \
+                  -f name="$stable_asset"
+              fi
+              exit 1
+            fi
+
+            if [[ -n "$stable_asset_id" ]]; then
+              gh api --method DELETE \
+                "repos/$GITHUB_REPOSITORY/releases/assets/$stable_asset_id" \
+                || echo "Warning: verified replacement is published, but the previous backup asset could not be removed."
+            fi
             gh release edit "$PLUGIN_VERSION" --repo "$GITHUB_REPOSITORY" --title "UI Branding $PLUGIN_VERSION"
           else
             gh release create "$PLUGIN_VERSION" "$archive" \
