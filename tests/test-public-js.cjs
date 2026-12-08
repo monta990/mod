@@ -205,6 +205,8 @@ test('GLPI 12.0.0 compatibility uses a hook-loaded script rather than csp_nonce 
 
     assert.doesNotMatch(template, /<script\b|csp_nonce\s*\(/i);
     assert.match(hooks, /Hooks::ADD_JAVASCRIPT/);
+    assert.match(hooks, /normalizePluginRoutePath/);
+    assert.match(hooks, /marketplace\|plugins/);
     assert.match(hooks, /\$javascript\[\] = 'uibranding\.js'/);
     assert.ok(fs.existsSync(path.join(pluginRoot, 'public', 'uibranding.js')));
 });
@@ -399,7 +401,10 @@ test('release workflow uploads one versioned final ZIP after the complete PHP ma
     assert.ok(releaseJob.includes('Downloaded ZIP does not match the final package built by the package job.'));
     assert.ok(releaseJob.includes('actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333'));
     assert.ok(releaseJob.includes('gh release upload'));
-    assert.ok(releaseJob.includes('--clobber'));
+    assert.ok(releaseJob.includes('upload --asset-name'));
+    assert.ok(releaseJob.includes('UI_BRANDING_STAGING_TESTED_SHA256'));
+    assert.ok(releaseJob.includes('asset digest'));
+    assert.doesNotMatch(releaseJob, /--clobber/);
     assert.doesNotMatch(workflow, /ui-branding-release/);
     assert.doesNotMatch(workflow, /Build release ZIP/);
     assert.doesNotMatch(workflow, /12\.0\.4/);
