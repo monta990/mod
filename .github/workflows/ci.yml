@@ -147,6 +147,9 @@ jobs:
       - name: Test GLPI CSP compatibility
         run: php tests/test-csp-compliance.php
 
+      - name: Test GLPI plugin route normalization
+        run: php tests/test-branding-route.php
+
       - name: Check first-party JavaScript syntax
         run: |
           set -euo pipefail
