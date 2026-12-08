@@ -206,7 +206,10 @@ test('GLPI 12.0.0 compatibility uses a hook-loaded script rather than csp_nonce 
     assert.doesNotMatch(template, /<script\b|csp_nonce\s*\(/i);
     assert.match(hooks, /Hooks::ADD_JAVASCRIPT/);
     assert.match(hooks, /normalizePluginRoutePath/);
-    assert.match(hooks, /marketplace/);
+    assert.ok(hooks.includes("$canonicalMarker = '/plugins/mod/';"));
+    assert.ok(hooks.includes("str_starts_with($path, $marketplacePrefix . '/')"));
+    assert.ok(fs.existsSync(path.join(pluginRoot, 'tests', 'test-branding-route.php')));
+
     assert.match(hooks, /\$javascript\[\] = 'uibranding\.js'/);
     assert.ok(fs.existsSync(path.join(pluginRoot, 'public', 'uibranding.js')));
 });
@@ -394,6 +397,9 @@ test('release workflow uploads one versioned final ZIP after the complete PHP ma
     assert.ok(packageJob.includes('Build and validate the final installation ZIP'));
     assert.ok(packageJob.includes('archive_name='));
     assert.ok(packageJob.includes('sha256='));
+    assert.ok(workflow.includes('Verify reproducible installation ZIP'));
+    assert.ok(workflow.includes('cmp --silent "$first" "$second"'));
+    assert.ok(workflow.includes('Test GLPI plugin route normalization'));
     assert.ok(packageJob.includes('needs: validate'));
     assert.ok(releaseJob.includes('needs: [validate, package]'));
     assert.ok(releaseJob.includes('name: ui-branding-installation-zip'));
@@ -402,11 +408,14 @@ test('release workflow uploads one versioned final ZIP after the complete PHP ma
     assert.ok(releaseJob.includes('actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333'));
     assert.ok(releaseJob.includes('gh release upload'));
     assert.ok(releaseJob.includes('gh release upload "$PLUGIN_VERSION" "$archive"'));
-    assert.ok(releaseJob.includes('--asset-name "$temporary_asset"'));
+    assert.ok(releaseJob.includes('cp -- "$archive" "$upload_path"'));
+    assert.ok(releaseJob.includes('GITHUB_RUN_ATTEMPT'));
+    assert.doesNotMatch(releaseJob, /--asset-name/);
     assert.ok(releaseJob.includes('gh release download "$PLUGIN_VERSION"'));
     assert.ok(releaseJob.includes('uploaded_sha256'));
     assert.ok(releaseJob.includes('--method PATCH'));
     assert.ok(releaseJob.includes('backup_asset'));
+    assert.ok(releaseJob.includes('releases/$release_id/assets'));
     assert.ok(releaseJob.includes('UI_BRANDING_STAGING_TESTED_SHA256'));
     assert.ok(releaseJob.includes('temporary asset'));
     assert.ok(releaseJob.includes('restore the previous stable asset'));
