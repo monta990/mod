@@ -284,6 +284,27 @@ jobs:
             "- SHA-256: $digest" \
             >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Verify reproducible installation ZIP
+        env:
+          PLUGIN_VERSION: ${{ env.PLUGIN_VERSION }}
+        run: |
+          set -euo pipefail
+          first="$RUNNER_TEMP/ui-branding-dist/mod-$PLUGIN_VERSION.zip"
+          second_dir="$RUNNER_TEMP/ui-branding-dist-repeat"
+          mkdir -p "$second_dir"
+          bash scripts/package.sh "$second_dir"
+          second="$second_dir/mod-$PLUGIN_VERSION.zip"
+          first_sha256="$(sha256sum "$first" | awk '{print $1}')"
+          second_sha256="$(sha256sum "$second" | awk '{print $1}')"
+          if [[ "$first_sha256" != "$second_sha256" ]]; then
+            echo "The same source produced different installation ZIP bytes." >&2
+            echo "First build:  $first_sha256" >&2
+            echo "Second build: $second_sha256" >&2
+            exit 1
+          fi
+          cmp --silent "$first" "$second"
+          echo "Reproducible ZIP verified: $first_sha256"
+
       - name: Upload the exact final installation ZIP
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -364,14 +385,16 @@ jobs:
           set -euo pipefail
           archive="dist/mod-$PLUGIN_VERSION.zip"
           stable_asset="mod-$PLUGIN_VERSION.zip"
-          temporary_asset="mod-$PLUGIN_VERSION.zip.pending-$GITHUB_RUN_ID"
-          backup_asset="mod-$PLUGIN_VERSION.zip.previous-$GITHUB_RUN_ID"
+          temporary_asset="mod-$PLUGIN_VERSION.pending-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.zip"
+          backup_asset="mod-$PLUGIN_VERSION.previous-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.zip"
 
           if gh release view "$PLUGIN_VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "Uploading the replacement under a unique temporary name."
-            gh release upload "$PLUGIN_VERSION" "$archive" \
-              --repo "$GITHUB_REPOSITORY" \
-              --asset-name "$temporary_asset"
+            upload_dir="$RUNNER_TEMP/release-asset-upload"
+            mkdir -p "$upload_dir"
+            upload_path="$upload_dir/$temporary_asset"
+            cp -- "$archive" "$upload_path"
+            gh release upload "$PLUGIN_VERSION" "$upload_path" --repo "$GITHUB_REPOSITORY"
 
             verify_dir="$RUNNER_TEMP/release-asset-verification"
             mkdir -p "$verify_dir"
@@ -383,13 +406,16 @@ jobs:
             test -s "$verified"
             uploaded_sha256="$(sha256sum "$verified" | awk '{print $1}')"
             if [[ "$uploaded_sha256" != "$EXPECTED_SHA256" ]]; then
-              echo "temporary asset digest mismatch; existing release asset remains untouched." >&2
+              echo "Temporary asset digest mismatch; existing release asset remains untouched." >&2
               exit 1
             fi
 
-            assets="$(gh release view "$PLUGIN_VERSION" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets')"
-            temporary_asset_id="$(jq -r --arg name "$temporary_asset" '.[] | select(.name == $name) | .id' <<< "$assets")"
-            stable_asset_id="$(jq -r --arg name "$stable_asset" '.[] | select(.name == $name) | .id' <<< "$assets")"
+            # Query the REST API for numeric asset IDs. The GraphQL node IDs
+            # returned by 'gh release view --json assets' are not accepted here.
+            release_id="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$PLUGIN_VERSION" --jq '.id')"
+            release_assets="$(gh api "repos/$GITHUB_REPOSITORY/releases/$release_id/assets")"
+            temporary_asset_id="$(jq -r --arg name "$temporary_asset" '.[] | select(.name == $name) | .id // empty' <<< "$release_assets")"
+            stable_asset_id="$(jq -r --arg name "$stable_asset" '.[] | select(.name == $name) | .id // empty' <<< "$release_assets")"
             test -n "$temporary_asset_id"
 
             if [[ -n "$stable_asset_id" ]]; then
