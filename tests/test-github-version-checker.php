@@ -12,7 +12,7 @@ namespace {
 
     define('GLPI_ROOT', __DIR__);
     define('GLPI_PLUGIN_DOC_DIR', $testStorage);
-    define('PLUGIN_MOD_VERSION', '12.0.4');
+    define('PLUGIN_MOD_VERSION', '12.0.5');
 }
 
 namespace Glpi\Toolbox {
@@ -86,7 +86,7 @@ namespace {
     $checker = new GitHubVersionChecker(
         static function () use (&$fetchCount): string {
             $fetchCount++;
-            return '12.0.4';
+            return '12.0.5';
         },
     );
 
@@ -96,7 +96,7 @@ namespace {
         if ($fetchCount !== 1) {
             throw new RuntimeException('An upgrade must bypass the previous plugin-version cache.');
         }
-        if ($result['latest'] !== '12.0.4' || !$result['check_available']) {
+        if ($result['latest'] !== '12.0.5' || !$result['check_available']) {
             throw new RuntimeException('The latest GitHub version was not refreshed after the upgrade.');
         }
         if ($result['update_available'] || $result['installed_is_newer']) {
@@ -104,7 +104,7 @@ namespace {
         }
 
         $writtenCache = json_decode((string) file_get_contents($cachePath), true, 16, JSON_THROW_ON_ERROR);
-        if (($writtenCache['plugin_version'] ?? null) !== '12.0.4') {
+        if (($writtenCache['plugin_version'] ?? null) !== '12.0.5') {
             throw new RuntimeException('The cache must record the installed plugin version.');
         }
 
