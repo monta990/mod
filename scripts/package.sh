@@ -3,14 +3,12 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-DEST="$ROOT/../dist"
+OUTPUT_DIR="$ROOT/../dist"
 if [[ $# -ge 1 ]]; then
-    DEST="$1"
+    OUTPUT_DIR="$1"
 fi
-mkdir -p "$DEST"
-DEST="$(cd "$DEST" && pwd)"
-WORK="$DEST/package"
-PACKAGE_ROOT="$WORK/mod"
+mkdir -p "$OUTPUT_DIR"
+OUTPUT_DIR="$(cd "$OUTPUT_DIR" && pwd)"
 
 PLUGIN_VERSION="$(python3 - "$ROOT/mod.xml" <<'PY'
 import re
@@ -33,7 +31,13 @@ if ! command -v zip >/dev/null 2>&1 || ! command -v unzip >/dev/null 2>&1; then
     exit 1
 fi
 
-rm -rf "$WORK"
+# Use an isolated staging directory so no build-only files can leak into the
+# installation package and failed builds cannot leave a partial deliverable.
+WORK="$(mktemp -d "$OUTPUT_DIR/.mod-package.XXXXXX")"
+ARCHIVE="$OUTPUT_DIR/mod-$PLUGIN_VERSION.zip"
+TEMP_ARCHIVE="$OUTPUT_DIR/.mod-$PLUGIN_VERSION.$$.zip"
+trap 'rm -rf "$WORK"; rm -f "$TEMP_ARCHIVE"' EXIT
+PACKAGE_ROOT="$WORK/mod"
 mkdir -p "$PACKAGE_ROOT"
 
 # Ship runtime files only. Development tooling remains in the source repository.
@@ -59,53 +63,69 @@ if ! grep -Fq '[License](LICENSE.txt)' "$PACKAGE_ROOT/README.md"; then
     exit 1
 fi
 
-ARCHIVE="$DEST/mod-$PLUGIN_VERSION.zip"
-rm -f "$ARCHIVE"
+# Build to a temporary archive first. The existing final ZIP is replaced only
+# after every integrity, structure, and required-file check has passed.
+rm -f "$TEMP_ARCHIVE"
 (
     cd "$WORK"
-    zip -qr "$ARCHIVE" mod
+    zip -qr "$TEMP_ARCHIVE" mod
 )
 
-# Validate archive integrity and installation layout before exposing the artifact.
-unzip -tqq "$ARCHIVE"
-if unzip -Z1 "$ARCHIVE" | grep -qv '^mod/'; then
+unzip -tqq "$TEMP_ARCHIVE"
+if unzip -Z1 "$TEMP_ARCHIVE" | grep -qv '^mod/'; then
     echo "Unexpected archive entry outside mod/." >&2
     exit 1
 fi
-if [[ "$(unzip -Z1 "$ARCHIVE" | grep -c '^mod/')" -eq 0 ]]; then
+if [[ "$(unzip -Z1 "$TEMP_ARCHIVE" | grep -c '^mod/')" -eq 0 ]]; then
     echo "The release archive is empty." >&2
     exit 1
 fi
-if [[ "$(unzip -Z1 "$ARCHIVE" | grep -cx 'mod/LICENSE.txt')" -ne 1 ]]; then
+if [[ "$(unzip -Z1 "$TEMP_ARCHIVE" | grep -cx 'mod/LICENSE.txt')" -ne 1 ]]; then
     echo "The release archive must contain exactly one mod/LICENSE.txt." >&2
     exit 1
 fi
-if unzip -Z1 "$ARCHIVE" | grep -Eq '^mod/(scripts|tests|\.github|\.git|vendor)/'; then
+if unzip -Z1 "$TEMP_ARCHIVE" | grep -Eq '^mod/(scripts|tests|\.github|\.git|vendor)/'; then
     echo "Development tooling must not be included in the plugin ZIP." >&2
     exit 1
 fi
-if unzip -Z1 "$ARCHIVE" | grep -Eiq '\.(svg|py|sh)$'; then
+if unzip -Z1 "$TEMP_ARCHIVE" | grep -Eiq '\.(svg|py|sh)$'; then
     echo "Source artwork and build scripts must not be included in the plugin ZIP." >&2
     exit 1
 fi
-if unzip -Z1 "$ARCHIVE" | grep -Ei '\.md$' | grep -Evq '^mod/(README|TESTING)\.md$'; then
+if unzip -Z1 "$TEMP_ARCHIVE" | grep -Ei '\.md$' | grep -Evq '^mod/(README|TESTING)\.md$'; then
     echo "Unexpected development Markdown found in the release archive." >&2
     exit 1
 fi
-unzip -Z1 "$ARCHIVE" | grep -qx 'mod/README.md'
-unzip -Z1 "$ARCHIVE" | grep -qx 'mod/TESTING.md'
-if unzip -Z1 "$ARCHIVE" | grep -Eiq 'logo-(GLPI|G-100)'; then
+
+# Validate the actual ZIP's required GLPI plugin entry points and resources.
+for required in \
+    mod/mod.xml \
+    mod/setup.php \
+    mod/hook.php \
+    mod/src/BrandingHooks.php \
+    mod/public/uibranding.js \
+    mod/templates/uibranding.html.twig \
+    mod/resources/images/sample-logo-login.png \
+    mod/locales/es_MX.mo \
+    mod/README.md \
+    mod/TESTING.md; do
+    if ! unzip -Z1 "$TEMP_ARCHIVE" | grep -Fqx "$required"; then
+        echo "Generated ZIP is missing required file: $required" >&2
+        exit 1
+    fi
+done
+
+if unzip -Z1 "$TEMP_ARCHIVE" | grep -Eiq 'logo-(GLPI|G-100)'; then
     echo "Third-party GLPI branding files found in the release archive." >&2
     exit 1
 fi
 
-unzip -p "$ARCHIVE" mod/README.md > "$DEST/packaged-readme.md"
-grep -Fq '[License](LICENSE.txt)' "$DEST/packaged-readme.md"
-if grep -Eq '\[License\]\(LICENSE\)([[:space:]]|$)' "$DEST/packaged-readme.md"; then
+unzip -p "$TEMP_ARCHIVE" mod/README.md > "$WORK/packaged-readme.md"
+grep -Fq '[License](LICENSE.txt)' "$WORK/packaged-readme.md"
+if grep -Eq '\[License\]\(LICENSE\)([[:space:]]|$)' "$WORK/packaged-readme.md"; then
     echo "Packaged README contains an invalid LICENSE link." >&2
     exit 1
 fi
-rm -f "$DEST/packaged-readme.md"
-rm -rf "$WORK"
 
-echo "Created $ARCHIVE"
+mv -f "$TEMP_ARCHIVE" "$ARCHIVE"
+echo "Created and validated $ARCHIVE"
