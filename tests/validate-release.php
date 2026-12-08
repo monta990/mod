@@ -74,6 +74,7 @@ $expect(
     && str_contains($workflow, 'gh release download')
     && str_contains($workflow, '--method PATCH')
     && str_contains($workflow, 'backup_asset')
+    && str_contains($workflow, 'restore the previous stable asset')
     && !str_contains($workflow, '--clobber')
     && !str_contains($workflow, 'ui-branding-release')
     && !str_contains($workflow, 'Build release ZIP'),
