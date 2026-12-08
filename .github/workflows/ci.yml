@@ -409,7 +409,7 @@ jobs:
             test -s "$verified"
             uploaded_sha256="$(sha256sum "$verified" | awk '{print $1}')"
             if [[ "$uploaded_sha256" != "$EXPECTED_SHA256" ]]; then
-              echo "Temporary asset digest mismatch; existing release asset remains untouched." >&2
+              echo "temporary asset digest mismatch; existing release asset remains untouched." >&2
               exit 1
             fi
 
