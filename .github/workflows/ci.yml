@@ -308,13 +308,215 @@ jobs:
           cmp --silent "$first" "$second"
           echo "Reproducible ZIP verified: $first_sha256"
 
-      - name: Upload the exact final installation ZIP
+      - name: Stage final installable ZIP with canonical filename
+        env:
+          PACKAGE_ARCHIVE: ${{ steps.package.outputs.archive_path }}
+          EXPECTED_SHA256: ${{ steps.package.outputs.sha256 }}
+          PLUGIN_VERSION: ${{ env.PLUGIN_VERSION }}
+        run: |
+          set -euo pipefail
+          final_dir="$RUNNER_TEMP/final-artifact"
+          final_archive="$final_dir/mod-$PLUGIN_VERSION.zip"
+          mkdir -p "$final_dir"
+          test -s "$PACKAGE_ARCHIVE"
+          cp -- "$PACKAGE_ARCHIVE" "$final_archive"
+          cmp --silent "$PACKAGE_ARCHIVE" "$final_archive"
+
+          actual_sha256="$(sha256sum "$final_archive" | awk '{print $1}')"
+          test "$actual_sha256" = "$EXPECTED_SHA256"
+          (
+            cd "$final_dir"
+            sha256sum "mod-$PLUGIN_VERSION.zip" > "mod-$PLUGIN_VERSION.zip.sha256"
+            sha256sum --check "mod-$PLUGIN_VERSION.zip.sha256"
+          )
+
+          unzip -tqq "$final_archive"
+          listing="$RUNNER_TEMP/final-artifact-list.txt"
+          unzip -Z1 "$final_archive" > "$listing"
+          grep -qx 'mod/mod.xml' "$listing"
+          grep -qx 'mod/setup.php' "$listing"
+          if grep -Eiq '[.]zip
+  release:
+    if: github.ref_type == 'tag'
+    needs: [validate, package]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Read and verify plugin release version
+        run: |
+          set -euo pipefail
+          version="$(python3 -c 'import xml.etree.ElementTree as ET; print((ET.parse("mod.xml").getroot().findtext("./version") or "").strip())')"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if [[ "$GITHUB_REF_NAME" != "$version" ]]; then
+            echo "Release tag $GITHUB_REF_NAME does not match plugin version $version." >&2
+            exit 1
+          fi
+          echo "PLUGIN_VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Download the exact final installation ZIP directly
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.package.outputs.archive_name }}
+          path: dist
+
+      - name: Verify the exact final ZIP to be published
+        env:
+          EXPECTED_ARCHIVE_NAME: ${{ needs.package.outputs.archive_name }}
+          EXPECTED_SHA256: ${{ needs.package.outputs.sha256 }}
+          PLUGIN_VERSION: ${{ env.PLUGIN_VERSION }}
+          STAGING_TESTED_SHA256: ${{ vars.UI_BRANDING_STAGING_TESTED_SHA256 }}
+        run: |
+          set -euo pipefail
+          archive="dist/$EXPECTED_ARCHIVE_NAME"
+          test "$EXPECTED_ARCHIVE_NAME" = "mod-$PLUGIN_VERSION.zip"
+          test -s "$archive"
+          test "$(find dist -maxdepth 1 -type f -name '*.zip' | wc -l)" -eq 1
+          unzip -tqq "$archive"
+          actual_sha256="$(sha256sum "$archive" | awk '{print $1}')"
+          if [[ "$actual_sha256" != "$EXPECTED_SHA256" ]]; then
+            echo "Downloaded ZIP does not match the final package built by the package job." >&2
+            exit 1
+          fi
+          echo "Verified final installable ZIP: $archive"
+          echo "SHA-256: $actual_sha256"
+          if [[ -z "$STAGING_TESTED_SHA256" ]]; then
+            echo "Set repository variable UI_BRANDING_STAGING_TESTED_SHA256 to the SHA-256 of the staging-tested candidate ZIP before creating a release tag." >&2
+            exit 1
+          fi
+          if [[ "$actual_sha256" != "$STAGING_TESTED_SHA256" ]]; then
+            echo "Tag-run ZIP does not match the staging-tested candidate ZIP; publication is blocked." >&2
+            exit 1
+          fi
+
+      - name: Publish final ZIP (safely replace existing release asset)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PLUGIN_VERSION: ${{ env.PLUGIN_VERSION }}
+          EXPECTED_SHA256: ${{ needs.package.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          archive="dist/mod-$PLUGIN_VERSION.zip"
+          stable_asset="mod-$PLUGIN_VERSION.zip"
+          temporary_asset="mod-$PLUGIN_VERSION.pending-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.zip"
+          backup_asset="mod-$PLUGIN_VERSION.previous-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.zip"
+
+          if gh release view "$PLUGIN_VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Uploading the replacement under a unique temporary name."
+            upload_dir="$RUNNER_TEMP/release-asset-upload"
+            mkdir -p "$upload_dir"
+            upload_path="$upload_dir/$temporary_asset"
+            cp -- "$archive" "$upload_path"
+            gh release upload "$PLUGIN_VERSION" "$upload_path" --repo "$GITHUB_REPOSITORY"
+
+            verify_dir="$RUNNER_TEMP/release-asset-verification"
+            mkdir -p "$verify_dir"
+            gh release download "$PLUGIN_VERSION" \
+              --repo "$GITHUB_REPOSITORY" \
+              --pattern "$temporary_asset" \
+              --dir "$verify_dir"
+            verified="$verify_dir/$temporary_asset"
+            test -s "$verified"
+            uploaded_sha256="$(sha256sum "$verified" | awk '{print $1}')"
+            if [[ "$uploaded_sha256" != "$EXPECTED_SHA256" ]]; then
+              echo "temporary asset digest mismatch; existing release asset remains untouched." >&2
+              exit 1
+            fi
+
+            # Query the REST API for numeric asset IDs. The GraphQL node IDs
+            # returned by 'gh release view --json assets' are not accepted here.
+            release_id="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$PLUGIN_VERSION" --jq '.id')"
+            release_assets="$(gh api "repos/$GITHUB_REPOSITORY/releases/$release_id/assets")"
+            temporary_asset_id="$(jq -r --arg name "$temporary_asset" '.[] | select(.name == $name) | .id // empty' <<< "$release_assets")"
+            stable_asset_id="$(jq -r --arg name "$stable_asset" '.[] | select(.name == $name) | .id // empty' <<< "$release_assets")"
+            test -n "$temporary_asset_id"
+
+            if [[ -n "$stable_asset_id" ]]; then
+              gh api --method PATCH \
+                "repos/$GITHUB_REPOSITORY/releases/assets/$stable_asset_id" \
+                -f name="$backup_asset"
+            fi
+
+            if ! gh api --method PATCH \
+              "repos/$GITHUB_REPOSITORY/releases/assets/$temporary_asset_id" \
+              -f name="$stable_asset"; then
+              echo "Could not promote the verified replacement asset; attempting to restore the previous stable asset." >&2
+              if [[ -n "$stable_asset_id" ]]; then
+                gh api --method PATCH \
+                  "repos/$GITHUB_REPOSITORY/releases/assets/$stable_asset_id" \
+                  -f name="$stable_asset"
+              fi
+              exit 1
+            fi
+
+            if [[ -n "$stable_asset_id" ]]; then
+              gh api --method DELETE \
+                "repos/$GITHUB_REPOSITORY/releases/assets/$stable_asset_id" \
+                || echo "Warning: verified replacement is published, but the previous backup asset could not be removed."
+            fi
+            gh release edit "$PLUGIN_VERSION" --repo "$GITHUB_REPOSITORY" --title "UI Branding $PLUGIN_VERSION"
+          else
+            gh release create "$PLUGIN_VERSION" "$archive" \
+              --title "UI Branding $PLUGIN_VERSION" \
+              --generate-notes \
+              --verify-tag
+          fi
+ "$listing"; then
+            echo "Nested ZIP detected in the final installation archive." >&2
+            exit 1
+          fi
+
+          echo "Final installable ZIP: $final_archive"
+          echo "SHA-256: $actual_sha256"
+          ls -l "$final_dir"
+
+      - name: Upload final installable ZIP as a direct file
+        id: upload-deliverable
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ui-branding-installation-zip
-          path: ${{ steps.package.outputs.archive_path }}
+          path: ${{ runner.temp }}/final-artifact/mod-${{ env.PLUGIN_VERSION }}.zip
+          archive: false
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 90
+
+      - name: Upload SHA-256 checksum as a direct file
+        id: upload-checksum
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ runner.temp }}/final-artifact/mod-${{ env.PLUGIN_VERSION }}.zip.sha256
+          archive: false
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Publish direct download links and SHA-256 in the workflow summary
+        env:
+          ZIP_URL: ${{ steps.upload-deliverable.outputs.artifact-url }}
+          CHECKSUM_URL: ${{ steps.upload-checksum.outputs.artifact-url }}
+          PACKAGE_SHA256: ${{ steps.package.outputs.sha256 }}
+          PLUGIN_VERSION: ${{ env.PLUGIN_VERSION }}
+        run: |
+          set -euo pipefail
+          test -n "$ZIP_URL"
+          test -n "$CHECKSUM_URL"
+          {
+            printf '## UI Branding %s — installable package\\n\\n' "$PLUGIN_VERSION"
+            printf '%s\\n' "- [Download mod-$PLUGIN_VERSION.zip]($ZIP_URL)"
+            printf '%s\\n' "- [Download SHA-256 checksum]($CHECKSUM_URL)"
+            printf '\\n'
+            printf -- '- **SHA-256:** %s\\n' "$PACKAGE_SHA256"
+            printf '%s\\n' '- **Packaging:** direct file upload (archive: false); no ZIP wrapper or nested ZIP'
+            printf '%s\\n' '- **Retention:** 90 days'
+          } >> "$GITHUB_STEP_SUMMARY"
 
   release:
     if: github.ref_type == 'tag'
