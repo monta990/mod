@@ -9,17 +9,12 @@ All notable changes to UI Branding are documented here.
 - Extend CSP regression checks to reject quoted and unquoted deprecated PHP option keys and add scanner fixtures, including `Html::getCheckbox()`.
 
 ### Build and release
-- Build the installation ZIP once, after the entire PHP matrix succeeds, and publish that same final artifact to Actions and the GitHub Release.
-- Version the Actions artifact name from `mod.xml` and reuse the downloaded artifact bytes during Release publication.
+- Build the installation ZIP exactly once after every PHP matrix job succeeds, using an isolated staging directory and a temporary archive that is promoted atomically only after validation.
+- Validate required GLPI entry points and runtime resources inside the generated ZIP and exclude repository-only tooling from the installation package.
+- Upload only the generated installable ZIP as the single file in the stable `ui-branding-installation-zip` Actions artifact; derive the ZIP filename from `mod.xml`.
+- Pass the packager's exact archive path and SHA-256 through the workflow, then verify the downloaded bytes before publishing the same ZIP as the GitHub Release asset.
+- Make Release publication idempotent by replacing the existing versioned ZIP asset with `gh release upload --clobber`.
 - Increase Composer's HTTP stall timeout in the GLPI static-analysis job to tolerate slow upstream dependency archives.
-
-### Security
-- Declare GLPI CSP compatibility only after adding the required Twig nonce and automated CSP regression checks.
-- Add blocking checks for nonce-less scripts, inline event handlers, javascript: URLs and deprecated inline-script APIs.
-
-### Build and release
-- Derive the installation ZIP and Actions artifact names from the version in mod.xml.
-- Make release publication safe to rerun by replacing the existing versioned ZIP asset instead of trying to create a duplicate release.
 
 ## [12.0.4] - 2026-12-01
 
