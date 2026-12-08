@@ -62,8 +62,7 @@ final class BrandingHooks
         // Load upload-preview logic only on the plugin configuration route.
         $requestPath = parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH);
         $configPath = parse_url(Paths::getConfigUrl(), PHP_URL_PATH);
-        $requestPath = self::normalizePluginRoutePath($requestPath);
-        $configPath = self::normalizePluginRoutePath($configPath);
+        $requestPath = self::normalizePluginRoutePath($requestPath, $configPath);
         $isConfigurationPage = is_string($requestPath)
             && is_string($configPath)
             && rtrim($requestPath, '/') === rtrim($configPath, '/');
@@ -91,19 +90,33 @@ final class BrandingHooks
     }
 
     /**
-     * Normalize GLPI's plugin installation prefix without broadening route matching.
+     * Normalize Marketplace routes using the configured GLPI installation prefix.
+     *
+     * @param mixed $path       Current request path.
+     * @param mixed $configPath Canonical plugin configuration URL path.
      */
-    private static function normalizePluginRoutePath(mixed $path): mixed
+    private static function normalizePluginRoutePath(mixed $path, mixed $configPath): mixed
     {
-        if (!is_string($path)) {
+        if (!is_string($path) || !is_string($configPath)) {
             return $path;
         }
 
-        return preg_replace(
-            '#^(/(?:marketplace|plugins)/)mod(?=/|$)#',
-            '/plugins/mod',
-            $path,
-        );
+        // Derive the GLPI root prefix from the canonical plugin path. This also
+        // works when GLPI is installed below a path such as /glpi or /portal.
+        $canonicalMarker = '/plugins/mod/';
+        $markerPosition = strrpos($configPath, $canonicalMarker);
+        if ($markerPosition === false) {
+            return $path;
+        }
+
+        $glpiPrefix = substr($configPath, 0, $markerPosition);
+        $marketplacePrefix = $glpiPrefix . '/marketplace/mod';
+        if ($path !== $marketplacePrefix && !str_starts_with($path, $marketplacePrefix . '/')) {
+            return $path;
+        }
+
+        $canonicalPrefix = $glpiPrefix . '/plugins/mod';
+        return $canonicalPrefix . substr($path, strlen($marketplacePrefix));
     }
 
     /**
