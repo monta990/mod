@@ -68,7 +68,7 @@ $expect(
     && str_contains($workflow, 'Downloaded ZIP does not match the final package built by the package job.')
     && str_contains($workflow, 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333')
     && str_contains($workflow, 'gh release upload')
-    && str_contains($workflow, 'upload --asset-name')
+    && str_contains($workflow, '--asset-name "$temporary_asset"')
     && str_contains($workflow, 'UI_BRANDING_STAGING_TESTED_SHA256')
     && str_contains($workflow, 'temporary asset')
     && str_contains($workflow, 'delete-asset')
