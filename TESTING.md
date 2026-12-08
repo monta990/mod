@@ -122,11 +122,12 @@ php -l tests/test-upgrade-preservation.php
 
 php tests/test-upgrade-preservation.php
 php tests/test-github-version-checker.php
-php tests/validate-release.php
 
 for po in locales/*.po; do
-    msgfmt --check --check-format -o /tmp/catalog.mo "$po"
+    msgfmt --check --check-format -o "${po%.po}.mo" "$po"
 done
+
+php tests/validate-release.php
 
 bash scripts/package.sh dist
 unzip -l dist/mod-12.0.5.zip
