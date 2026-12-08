@@ -152,7 +152,7 @@ The GitHub Actions workflows provide additional automated checks:
 
 - PHP syntax checks and release metadata/layout validation.
 - Upgrade-preservation regression test.
-- Gettext catalog validation and release ZIP build.
+- Gettext catalog validation and release ZIP build; the final `mod-<version>.zip` and its SHA-256 checksum are uploaded as direct files (`archive: false`), so downloading the installer does not add a second ZIP wrapper.
 - Stable PHP 8.3, 8.4, 8.5 and 8.6 CI.
 - GLPI-aware parallel PHP lint with deprecated-syntax detection.
 - TwigCS using GLPI's Twig ruleset.
