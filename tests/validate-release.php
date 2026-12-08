@@ -70,6 +70,7 @@ $expect(
     && str_contains($workflow, 'direct file upload (archive: false)')
     && !str_contains($workflow, 'ui-branding-installation-zip')
     && str_contains($workflow, 'name: ${{ needs.package.outputs.archive_name }}')
+    && str_contains($workflow, 'skip-decompress: true')
     && str_contains($workflow, 'archive_name: ${{ steps.package.outputs.archive_name }}')
     && str_contains($workflow, 'sha256: ${{ steps.package.outputs.sha256 }}')
     && str_contains($workflow, 'EXPECTED_SHA256: ${{ needs.package.outputs.sha256 }}')
