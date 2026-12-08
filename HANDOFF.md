@@ -1,12 +1,12 @@
-# HANDOFF — UI Branding 12.0.4
+# HANDOFF — UI Branding 12.0.5
 
 ## Current state
 
-- Candidate version: `12.0.4`.
-- Base version: `12.0.3`.
+- Candidate version: `12.0.5`.
+- Base version: `12.0.4`.
 - Target platform: GLPI 12.0.x and PHP 8.3 or newer.
-- Branch: `refactor/root-layout-glpi-plugin-standard`.
-- Status: root-layout standardization PR; runtime behavior and plugin version are intended to remain unchanged. Do not merge until CI and the generated installation ZIP are validated.
+- Branch: `fix/csp-idempotent-release-12.0.4`.
+- Status: release-candidate PR for GLPI CSP compatibility, final installation-package generation and the `12.0.5` version bump. Keep the PR open until the complete CI/security matrix and the exact `mod-12.0.5.zip` artifact are validated.
 
 ## Changes in this candidate
 
@@ -17,6 +17,15 @@
 - Restore saved images when file selections are cleared and ignore stale asynchronous image decodes.
 - Invalidate the GitHub latest-release cache when the installed plugin version changes; retain the six-hour success and five-minute failure TTLs.
 - Add JavaScript and PHP regression tests for preview restoration, canvas rendering, safe filename fallback, selection clearing and cache invalidation.
+
+## 12.0.5 release changes
+
+- Remove the inline configuration script from Twig and register the configuration behavior through GLPI's external JavaScript hook for CSP compatibility without raising the GLPI 12.0.0 minimum.
+- Expand CSP regression checks to detect nonce-less script tags, inline handlers, `javascript:` URLs and deprecated GLPI APIs, including quoted PHP option keys.
+- Build the installable ZIP once after the PHP 8.3–8.6 matrix, using a temporary staging/archive and atomically promote the validated `mod-12.0.5.zip`.
+- Upload only the final installable ZIP as the Actions artifact and verify its SHA-256 before publishing the same bytes as the GitHub Release asset.
+- Update plugin metadata, version-checker fixtures, all six PO catalog headers and release documentation for version `12.0.5`.
+
 
 ## Architecture and compatibility
 
@@ -31,7 +40,7 @@
 
 - Source comparison confirmed that 12.0.1 replaced saved image elements with empty status containers; this candidate restores them.
 - The GitHub version checker and controller were unchanged since 12.0.0; cache invalidation now covers a plugin upgrade.
-- The public GitHub API currently reports 12.0.1 as the latest stable release; installed 12.0.3/12.0.4 builds should report that the installed version is newer until the newer version is published.
+- The previous published stable release is `12.0.4`; the `12.0.5` candidate must be reported as newer until its release is published.
 - Automated validation must complete on this candidate: PHP 8.3/8.4/8.5 through setup-php and stable PHP 8.6 from packages.sury.org on Ubuntu 24.04, plus Node tests, cache tests, upgrade preservation, gettext, package build and security workflows.
 
 ## Manual validation required
@@ -41,7 +50,7 @@
 - Select/clear valid JPEG and PNG files; verify canvas preview and restoration.
 - Test ICO decoding in the target browser; if unsupported, confirm the safe filename fallback.
 - Confirm version check reports the latest stable release after an upgrade and does not reuse a cache from the previous plugin version.
-- Do not publish until the exact CI-built `mod-12.0.4.zip` is installed and tested on staging.
+- Do not publish until the exact CI-built `mod-12.0.5.zip` is installed and tested on staging.
 
 ## Repository layout standardization
 
@@ -49,7 +58,7 @@
 - Regression and release-validation runners live under `tests/`; asset generation and package tooling live under `scripts/`.
 - GitHub workflows and static-analysis configuration remain under `.github/` and now reference the root-level source tree.
 - The release ZIP continues to contain exactly one top-level `mod/` directory. This preserves GLPI's installation path and the persistent-data directory `GLPI_PLUGIN_DOC_DIR/mod/`.
-- The plugin identifier, namespace, setup hooks, compatibility range, runtime version and database/persistent-data behavior are unchanged.
+- The plugin identifier, namespace, setup hooks, compatibility range and database/persistent-data behavior remain unchanged; the runtime plugin version is `12.0.5`.
 
 ## Next steps
 
@@ -57,4 +66,4 @@
 2. Confirm all required CI and Security Analysis jobs pass on its exact head commit.
 3. Install and test the exact build artifact on GLPI 12.0.x staging.
 4. Merge only after review and functional verification.
-5. Create numeric tag `12.0.4` and publish the matching release asset.
+5. Create numeric tag `12.0.5` and publish the matching release asset.
