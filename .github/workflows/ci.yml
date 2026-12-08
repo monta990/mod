@@ -373,13 +373,14 @@ jobs:
           test -n "$ZIP_URL"
           test -n "$CHECKSUM_URL"
           {
-            printf '## UI Branding %s — installable package\\n\\n' "$PLUGIN_VERSION"
-            printf '%s\\n' "- [Download mod-$PLUGIN_VERSION.zip]($ZIP_URL)"
-            printf '%s\\n' "- [Download SHA-256 checksum]($CHECKSUM_URL)"
-            printf '\\n'
-            printf -- '- **SHA-256:** %s\\n' "$PACKAGE_SHA256"
-            printf '%s\\n' '- **Packaging:** direct file upload (archive: false); no ZIP wrapper or nested ZIP'
-            printf '%s\\n' '- **Retention:** 90 days'
+            echo "## UI Branding $PLUGIN_VERSION — installable package"
+            echo
+            echo "- [Download mod-$PLUGIN_VERSION.zip]($ZIP_URL)"
+            echo "- [Download SHA-256 checksum]($CHECKSUM_URL)"
+            echo
+            echo "- **SHA-256:** $PACKAGE_SHA256"
+            echo "- **Packaging:** direct file upload (archive: false); no ZIP wrapper or nested ZIP"
+            echo "- **Retention:** 90 days"
           } >> "$GITHUB_STEP_SUMMARY"
 
   release:
