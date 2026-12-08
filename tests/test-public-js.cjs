@@ -379,7 +379,7 @@ test('preview containers remain hidden when no file is selected', () => {
 test('release workflow uploads one versioned final ZIP after the complete PHP matrix', () => {
     const workflow = fs.readFileSync(path.resolve(pluginRoot, '.github', 'workflows', 'ci.yml'), 'utf8');
     const xml = fs.readFileSync(path.join(pluginRoot, 'mod.xml'), 'utf8');
-    const version = xml.match(/<version>([^<]+)<\\/version>/)?.[1];
+    const version = xml.match(/<version>([^<]+)<\/version>/)?.[1];
     const packageJob = workflow.slice(workflow.indexOf('  package:'));
     const releaseJob = workflow.slice(workflow.indexOf('  release:'));
 
