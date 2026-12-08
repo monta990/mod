@@ -403,6 +403,10 @@ test('release workflow uploads one versioned final ZIP after the complete PHP ma
     assert.ok(releaseJob.includes('gh release upload'));
     assert.ok(releaseJob.includes('gh release upload "$PLUGIN_VERSION" "$archive"'));
     assert.ok(releaseJob.includes('--asset-name "$temporary_asset"'));
+    assert.ok(releaseJob.includes('gh release download "$PLUGIN_VERSION"'));
+    assert.ok(releaseJob.includes('uploaded_sha256'));
+    assert.ok(releaseJob.includes('--method PATCH'));
+    assert.ok(releaseJob.includes('backup_asset'));
     assert.ok(releaseJob.includes('UI_BRANDING_STAGING_TESTED_SHA256'));
     assert.ok(releaseJob.includes('temporary asset'));
     assert.ok(releaseJob.includes('delete-asset'));
