@@ -409,7 +409,7 @@ test('release workflow uploads one versioned final ZIP after the complete PHP ma
     assert.ok(releaseJob.includes('backup_asset'));
     assert.ok(releaseJob.includes('UI_BRANDING_STAGING_TESTED_SHA256'));
     assert.ok(releaseJob.includes('temporary asset'));
-    assert.ok(releaseJob.includes('delete-asset'));
+    assert.ok(releaseJob.includes('restore the previous stable asset'));
     assert.doesNotMatch(releaseJob, /--clobber/);
     assert.doesNotMatch(workflow, /ui-branding-release/);
     assert.doesNotMatch(workflow, /Build release ZIP/);
