@@ -345,17 +345,41 @@ jobs:
           fi
           echo "Verified final installable ZIP: $archive"
           echo "SHA-256: $actual_sha256"
+          if [[ -z "$STAGING_TESTED_SHA256" ]]; then
+            echo "Set repository variable UI_BRANDING_STAGING_TESTED_SHA256 to the SHA-256 of the staging-tested candidate ZIP before creating a release tag." >&2
+            exit 1
+          fi
+          if [[ "$actual_sha256" != "$STAGING_TESTED_SHA256" ]]; then
+            echo "Tag-run ZIP does not match the staging-tested candidate ZIP; publication is blocked." >&2
+            exit 1
+          fi
 
       - name: Publish final ZIP (create or update existing release)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PLUGIN_VERSION: ${{ env.PLUGIN_VERSION }}
+          EXPECTED_SHA256: ${{ needs.package.outputs.sha256 }}
         run: |
           set -euo pipefail
           archive="dist/mod-$PLUGIN_VERSION.zip"
+          stable_asset="mod-$PLUGIN_VERSION.zip"
+          temporary_asset="mod-$PLUGIN_VERSION.zip.pending"
+
           if gh release view "$PLUGIN_VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "Release $PLUGIN_VERSION already exists; replacing its final ZIP asset."
-            gh release upload "$PLUGIN_VERSION" "$archive" --repo "$GITHUB_REPOSITORY" --clobber
+            echo "Release exists; uploading a temporary asset before replacing the stable ZIP."
+            gh release upload "$PLUGIN_VERSION" "$archive" --repo "$GITHUB_REPOSITORY" --asset-name "$temporary_asset"
+            asset_api_url="$(gh release view "$PLUGIN_VERSION" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[] | select(.name == "'$temporary_asset'") | .url' | head -n 1)"
+            test -n "$asset_api_url"
+            verified="$RUNNER_TEMP/$stable_asset.pending"
+            gh api "$asset_api_url" --header 'Accept: application/octet-stream' > "$verified"
+            uploaded_sha256="$(sha256sum "$verified" | awk '{print $1}')"
+            if [[ "$uploaded_sha256" != "$EXPECTED_SHA256" ]]; then
+              echo "Temporary asset digest mismatch; existing release asset remains untouched." >&2
+              exit 1
+            fi
+            gh release delete-asset "$stable_asset" "$PLUGIN_VERSION" --repo "$GITHUB_REPOSITORY" --yes
+            gh release upload "$PLUGIN_VERSION" "$verified" --repo "$GITHUB_REPOSITORY" --asset-name "$stable_asset"
+            gh release delete-asset "$temporary_asset" "$PLUGIN_VERSION" --repo "$GITHUB_REPOSITORY" --yes
             gh release edit "$PLUGIN_VERSION" --repo "$GITHUB_REPOSITORY" --title "UI Branding $PLUGIN_VERSION"
           else
             gh release create "$PLUGIN_VERSION" "$archive" \
