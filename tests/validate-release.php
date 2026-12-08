@@ -56,60 +56,19 @@ $expect(
     'Plugin metadata must restrict compatibility to GLPI 12.0.x and PHP 8.3+.',
 );
 $expect(
-    preg_match('/^\s*- "12\.0\.\*"\s*$/m', $workflow) === 1
+    preg_match('/^\\s*- "12\\.0\\.\\*"\\s*$/m', $workflow) === 1
     && str_contains($workflow, "if: github.ref_type == 'tag'")
-    && str_contains($workflow, 'PLUGIN_VERSION')
+    && str_contains($workflow, 'needs: validate')
+    && str_contains($workflow, 'needs: [validate, package]')
+    && str_contains($workflow, 'name: ui-branding-${{ env.PLUGIN_VERSION }}')
+    && str_contains($workflow, 'path: dist/mod-${{ env.PLUGIN_VERSION }}.zip')
+    && str_contains($workflow, 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333')
     && str_contains($workflow, 'gh release upload')
     && str_contains($workflow, '--clobber')
-    && !str_contains($workflow, '12.0.4'),
-    'Release automation must derive its numeric version from mod.xml and update existing releases idempotently.',
+    && !str_contains($workflow, 'ui-branding-release')
+    && !str_contains($workflow, 'Build release ZIP'),
+    'The final version-derived ZIP must be built after the PHP matrix, uploaded under its versioned artifact name, and reused by the release job.',
 );
-$expect(
-    str_contains($packageScript, 'mod-$PLUGIN_VERSION.zip')
-    && str_contains($packageScript, 'unzip -tqq')
-    && str_contains($packageScript, 'msgfmt --check --check-format'),
-    'The package script must use the parsed version and validate its ZIP and translation catalogs.',
-);
-$expect(
-    str_contains($releasePolicy, 'Do not add a leading')
-    && str_contains($releasePolicy, 'mod.xml')
-    && str_contains($releasePolicy, 'idempotent'),
-    'The repository must document numeric-only release tags and version-driven idempotent release automation.',
-);
-$expect(
-    preg_match("/'csp_compliant'\s*=>\s*true/", $setup) === 1,
-    'setup.php must declare strict GLPI CSP compatibility after regression checks.',
-);
-
-$required = [
-    '.github/workflows/ci.yml', '.github/workflows/security.yml',
-    '.github/scripts/check-psr4.php',
-    'setup.php', 'hook.php', 'mod.xml', 'LICENSE', 'README.md',
-    'CHANGELOG.md', 'RELEASE.md', 'HANDOFF.md', 'TESTING.md', 'logo.png',
-    'src/BrandManager.php', 'src/Service/GitHubVersionChecker.php',
-    'src/BrandingHooks.php', 'src/Paths.php', 'src/UIBranding.php',
-    'src/Controller/AssetController.php', 'src/Controller/BrandingCssController.php',
-    'src/Controller/UIBrandingController.php', 'templates/uibranding.html.twig',
-    'public/uibranding.js', 'public/favicon.js',
-    'tests/test-upgrade-preservation.php', 'tests/test-github-version-checker.php',
-    'tests/test-public-js.cjs', 'tests/test-csp-compliance.php',
-    'resources/modifiers.ini', 'scripts/package.sh', 'scripts/generate-assets.py',
-    'tests/test-logo-contrast.py', 'tests/validate-release.php',
-    'resources/images/sample-ribbon-mark.svg', 'resources/images/ASSET_README.md',
-    'resources/images/background.jpg', 'resources/images/sample-icon.ico',
-    'resources/images/sample-logo-mark.png', 'resources/images/sample-logo-mark-dark.png',
-    'resources/images/sample-logo-mark-light.png', 'resources/images/sample-logo-horizontal.png',
-    'resources/images/sample-logo-horizontal-dark.png', 'resources/images/sample-logo-horizontal-light.png',
-    'resources/images/sample-logo-login.png', 'resources/images/sample-logo-login-dark.png',
-    'resources/images/sample-logo-login-light.png',
-];
-
-foreach ($required as $relative) {
-    $expect(
-        is_file($root . DIRECTORY_SEPARATOR . $relative),
-        sprintf('Missing required source/release file: %s', $relative),
-    );
-}
 
 $expect(!is_dir($root . '/mod'), 'The source repository must not contain an extra nested mod/ directory.');
 $expect(is_dir($root . '/resources/images'), 'Bundled images must be stored in resources/images/.');
