@@ -383,8 +383,8 @@ test('release workflow uploads one versioned final ZIP after the complete PHP ma
     const packageJob = workflow.slice(workflow.indexOf('  package:'));
     const releaseJob = workflow.slice(workflow.indexOf('  release:'));
 
-    assert.match(version || '', /^\\d+\\.\\d+\\.\\d+$/);
-    assert.match(workflow, /tags:\\s*\\n\\s*- "12\\.0\\.\\*"/);
+    assert.match(version || '', /^\d+\.\d+\.\d+$/);
+    assert.match(workflow, /tags:\s*\n\s*- "12\.0\.\*"/);
     assert.ok(packageJob.includes('needs: validate'));
     assert.ok(packageJob.includes('name: ui-branding-${{ env.PLUGIN_VERSION }}'));
     assert.ok(packageJob.includes('path: dist/mod-${{ env.PLUGIN_VERSION }}.zip'));
@@ -395,7 +395,7 @@ test('release workflow uploads one versioned final ZIP after the complete PHP ma
     assert.ok(releaseJob.includes('--clobber'));
     assert.doesNotMatch(workflow, /ui-branding-release/);
     assert.doesNotMatch(workflow, /Build release ZIP/);
-    assert.doesNotMatch(workflow, /12\\.0\\.4/);
+    assert.doesNotMatch(workflow, /12\.0\.4/);
 });
 
 test('favicon logic reuses the trusted server-rendered link and removes native duplicates', () => {

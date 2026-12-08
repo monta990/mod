@@ -56,7 +56,7 @@ $expect(
     'Plugin metadata must restrict compatibility to GLPI 12.0.x and PHP 8.3+.',
 );
 $expect(
-    preg_match('/^\\s*- "12\\.0\\.\\*"\\s*$/m', $workflow) === 1
+    preg_match('/^\s*- "12\.0\.\*"\s*$/m', $workflow) === 1
     && str_contains($workflow, "if: github.ref_type == 'tag'")
     && str_contains($workflow, 'needs: validate')
     && str_contains($workflow, 'needs: [validate, package]')
