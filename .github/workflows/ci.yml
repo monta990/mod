@@ -269,12 +269,12 @@ jobs:
           echo "archive_path=$archive" >> "$GITHUB_OUTPUT"
           echo "archive_name=$archive_name" >> "$GITHUB_OUTPUT"
           echo "sha256=$digest" >> "$GITHUB_OUTPUT"
-          {
-            echo "### Final installable ZIP"
-            echo
-            echo "- File: `$archive_name`"
-            echo "- SHA-256: `$digest`"
-          } >> "$GITHUB_STEP_SUMMARY"
+          printf '%s\n' \
+            '### Final installable ZIP' \
+            '' \
+            "- File: $archive_name" \
+            "- SHA-256: $digest" \
+            >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload the exact final installation ZIP
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
