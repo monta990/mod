@@ -179,6 +179,9 @@ jobs:
     needs: validate
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    outputs:
+      archive_name: ${{ steps.package.outputs.archive_name }}
+      sha256: ${{ steps.package.outputs.sha256 }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -225,30 +228,59 @@ jobs:
           php tests/validate-release.php
           php tests/test-csp-compliance.php
 
-      - name: Build final installation ZIP
+      - name: Build and validate the final installation ZIP
+        id: package
         env:
           PLUGIN_VERSION: ${{ env.PLUGIN_VERSION }}
         run: |
           set -euo pipefail
-          archive="dist/mod-$PLUGIN_VERSION.zip"
-          bash scripts/package.sh dist
+          output_dir="$RUNNER_TEMP/ui-branding-dist"
+          mkdir -p "$output_dir"
+          bash scripts/package.sh "$output_dir"
+
+          archive="$output_dir/mod-$PLUGIN_VERSION.zip"
           test -s "$archive"
+          test "$(find "$output_dir" -mindepth 1 -maxdepth 1 -type f -name 'mod-*.zip' | wc -l)" -eq 1
           unzip -tqq "$archive"
           test "$(unzip -Z1 "$archive" | grep -c '^mod/')" -gt 0
-          ! unzip -Z1 "$archive" | grep -q '^mod/scripts/'
-          ! unzip -Z1 "$archive" | grep -q '^mod/tests/'
-          test "$(find dist -maxdepth 1 -type f -name 'mod-*.zip' | wc -l)" -eq 1
+          ! unzip -Z1 "$archive" | grep -Eq '^mod/(scripts|tests|\.github|\.git|vendor)/'
           test "$(unzip -Z1 "$archive" | grep -cx 'mod/LICENSE.txt')" -eq 1
+
+          for required in \
+            mod/mod.xml \
+            mod/setup.php \
+            mod/hook.php \
+            mod/src/BrandingHooks.php \
+            mod/public/uibranding.js \
+            mod/templates/uibranding.html.twig \
+            mod/resources/images/sample-logo-login.png \
+            mod/locales/es_MX.mo; do
+            unzip -Z1 "$archive" | grep -Fqx "$required" || {
+              echo "Final ZIP is missing required installer file: $required" >&2
+              exit 1
+            }
+          done
+
           unzip -p "$archive" mod/README.md > "$RUNNER_TEMP/packaged-readme.md"
           grep -Fq '[License](LICENSE.txt)' "$RUNNER_TEMP/packaged-readme.md"
-          echo "Final ZIP SHA-256:"
-          sha256sum "$archive"
 
-      - name: Upload final installation ZIP
+          digest="$(sha256sum "$archive" | awk '{print $1}')"
+          archive_name="$(basename "$archive")"
+          echo "archive_path=$archive" >> "$GITHUB_OUTPUT"
+          echo "archive_name=$archive_name" >> "$GITHUB_OUTPUT"
+          echo "sha256=$digest" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Final installable ZIP"
+            echo
+            echo "- File: `$archive_name`"
+            echo "- SHA-256: `$digest`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the exact final installation ZIP
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ui-branding-${{ env.PLUGIN_VERSION }}
-          path: dist/mod-${{ env.PLUGIN_VERSION }}.zip
+          name: ui-branding-installation-zip
+          path: ${{ steps.package.outputs.archive_path }}
           if-no-files-found: error
           retention-days: 14
 
@@ -280,22 +312,31 @@ jobs:
           fi
           echo "PLUGIN_VERSION=$version" >> "$GITHUB_ENV"
 
-      - name: Download the final validated ZIP artifact
+      - name: Download the exact final installation ZIP
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: ui-branding-${{ env.PLUGIN_VERSION }}
+          name: ui-branding-installation-zip
           path: dist
 
       - name: Verify the exact final ZIP to be published
         env:
+          EXPECTED_ARCHIVE_NAME: ${{ needs.package.outputs.archive_name }}
+          EXPECTED_SHA256: ${{ needs.package.outputs.sha256 }}
           PLUGIN_VERSION: ${{ env.PLUGIN_VERSION }}
         run: |
           set -euo pipefail
-          archive="dist/mod-$PLUGIN_VERSION.zip"
+          archive="dist/$EXPECTED_ARCHIVE_NAME"
+          test "$EXPECTED_ARCHIVE_NAME" = "mod-$PLUGIN_VERSION.zip"
           test -s "$archive"
-          test "$(find dist -maxdepth 1 -type f -name 'mod-*.zip' | wc -l)" -eq 1
+          test "$(find dist -maxdepth 1 -type f -name '*.zip' | wc -l)" -eq 1
           unzip -tqq "$archive"
-          sha256sum "$archive"
+          actual_sha256="$(sha256sum "$archive" | awk '{print $1}')"
+          if [[ "$actual_sha256" != "$EXPECTED_SHA256" ]]; then
+            echo "Downloaded ZIP does not match the final package built by the package job." >&2
+            exit 1
+          fi
+          echo "Verified final installable ZIP: $archive"
+          echo "SHA-256: $actual_sha256"
 
       - name: Publish final ZIP (create or update existing release)
         env:
