@@ -391,7 +391,8 @@ test('release workflow publishes the final installation ZIP as a direct unwrappe
     const releaseJob = workflow.slice(releaseStart);
 
     assert.match(version || '', /^\d+\.\d+\.\d+$/);
-    assert.match(workflow, /tags:\s*\n\s*- "12\.0\.\*"/);
+    assert.match(workflow, /tags:\s*\n\s*- "\*"/);
+    assert.doesNotMatch(workflow, /tags:\s*\n\s*- "\d+\.\*"/);
     assert.ok(packageJob.includes('needs: validate'));
     assert.ok(packageJob.includes('outputs:'));
     assert.ok(packageJob.includes('Build and validate the final installation ZIP'));
