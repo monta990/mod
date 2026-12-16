@@ -107,10 +107,21 @@ $expect(!is_dir($root . '/ajax'), 'The modern GLPI 12 plugin must not add legacy
 $expect(!is_dir($root . '/vendor'), 'The plugin must not ship a private vendor directory.');
 $expect(!is_file($root . '/composer.json') && !is_file($root . '/composer.lock'), 'Composer files are not part of this plugin package.');
 
+$legacyMutatorPattern = '/\\bpublic\\s+(?:static\\s+)?function\\s+(?:setConfiguration|updateConfiguration|setLoginEnabled|setThemeLogosEnabled|setLogosEnabled|setFaviconEnabled)\\s*\\(/i';
 $expect(
-    preg_match('/public function\s+(?:setConfiguration|updateConfiguration|setLoginEnabled|setThemeLogosEnabled|setLogosEnabled|setFaviconEnabled)\s*\(/', $brandManager) === 0,
+    preg_match($legacyMutatorPattern, $brandManager) === 0,
     'BrandManager must not expose unused legacy configuration mutators.',
 );
+
+foreach ([
+    'instance' => 'public function setLogosEnabled(bool $enabled): void',
+    'static'   => "public\nstatic\tfunction\tsetLogosEnabled(bool $enabled): void",
+] as $methodType => $declaration) {
+    $expect(
+        preg_match($legacyMutatorPattern, $declaration) === 1,
+        sprintf('The legacy mutator guard must detect public %s methods.', $methodType),
+    );
+}
 
 foreach (['favicon.ico', 'logo-G-100.png', 'logo-GLPI-100.png', 'logo-GLPI-250.png'] as $forbidden) {
     $expect(!is_file($root . '/resources/images/' . $forbidden), sprintf('Third-party-branded sample resource still exists: %s', $forbidden));
