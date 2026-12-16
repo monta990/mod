@@ -150,6 +150,16 @@ jobs:
       - name: Test GLPI plugin route normalization
         run: php tests/test-branding-route.php
 
+      - name: Set up latest stable Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: latest
+          check-latest: true
+          package-manager-cache: false
+
+      - name: Show Node.js runtime
+        run: node --version
+
       - name: Check first-party JavaScript syntax
         run: |
           set -euo pipefail

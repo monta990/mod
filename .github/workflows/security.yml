@@ -7,7 +7,7 @@ on:
       - "release/**"
       - "security/**"
     tags:
-      - "12.*"
+      - "*"
   pull_request:
   schedule:
     - cron: "17 5 * * 1"

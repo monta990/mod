@@ -26,6 +26,7 @@ $expect = static function (bool $condition, string $message) use (&$errors): voi
 $setup = $read('setup.php');
 $xml = $read('mod.xml');
 $workflow = $read('.github/workflows/ci.yml');
+$securityWorkflow = $read('.github/workflows/security.yml');
 $packageScript = $read('scripts/package.sh');
 $releasePolicy = $read('RELEASE.md');
 $brandManager = $read('src/BrandManager.php');
@@ -55,6 +56,11 @@ $expect(
     && preg_match('/<php>8\.3<\/php>/', $xml) === 1
     && str_contains($xml, '<compatibility>~12.0.0</compatibility>'),
     'Plugin metadata must restrict compatibility to GLPI 12.0.x and PHP 8.3+.',
+);
+$expect(
+    preg_match('/^\s*- "\*"\s*$/m', $securityWorkflow) === 1
+    && !str_contains($securityWorkflow, '12.*'),
+    'Security workflow tag triggers must remain version-agnostic.',
 );
 $expect(
     preg_match('/^\s*- "\*"\s*$/m', $workflow) === 1

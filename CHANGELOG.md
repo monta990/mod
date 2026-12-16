@@ -14,6 +14,7 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 - **Remove unused configuration mutators** — delete the unreferenced public setters and their single-use configuration-write helpers from BrandManager. The configuration controller already uses the validated, staged saveConfiguration() path as the single write path.
 - **Keep supported GLPI APIs** — retain core methods such as Plugin::getPhpDir(), Html::getPrefixedUrl(), Session::haveRight(), Session::addMessageAfterRedirect() and Toolbox helpers because they remain present and actively used by GLPI 12/13; no deprecated replacement is needed.
+- **CI runtime and tag filters** — run JavaScript checks with the latest stable Node.js on every CI execution, and keep both CI and security workflow tag triggers independent of the plugin version.
 
 ---
 
