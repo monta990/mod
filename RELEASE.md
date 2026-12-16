@@ -9,7 +9,7 @@ Use the plain semantic version as the Git tag and GitHub Release name:
 - Correct: `12.0.5`
 - Incorrect: `v12.0.5`
 
-The plugin metadata, release tag, GitHub Release title/version, changelog heading, runtime ZIP name and workflow tag filter must all refer to the same numeric version. Do not add a leading `v` to a plugin release tag.
+The plugin metadata, release tag, GitHub Release title/version, changelog heading and runtime ZIP name must all refer to the same numeric version. The workflow tag filter must remain version-agnostic and must not hardcode a plugin version. Do not add a leading `v` to a plugin release tag.
 
 Examples:
 
