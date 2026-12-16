@@ -21,7 +21,7 @@ This policy concerns plugin release versions. It does not prohibit the `v` text 
 
 ## Automation
 
-The workflow derives the release version from the root `mod.xml` file and verifies that a pushed numeric tag exactly matches it. For this GLPI 12.0.x plugin, tag triggers use the `12.0.*` pattern; do not hardcode the current patch version in workflow or packaging scripts.
+The workflow derives the release version from the root `mod.xml` file and verifies that a pushed numeric tag exactly matches it. Tag triggers must be version-agnostic (`*`): do not tie workflow execution to a specific plugin major, minor or patch version. The release workflow reads the plugin version from `mod.xml` and dynamically verifies that a release tag matches that metadata; do not hardcode a plugin version in workflow or packaging scripts.
 
 Build the installation ZIP after every stable PHP matrix job succeeds. The packager stages runtime files in an isolated temporary directory, normalizes file and directory permissions, fixes every ZIP entry timestamp to 1980-01-01 00:00 UTC, sorts archive paths in bytewise order and removes host-specific ZIP extra fields. It builds to a temporary archive, validates its GLPI entry points and resources, and atomically promotes it to `mod-<version>.zip` only after every check passes. CI builds the package a second time and requires a byte-for-byte match before uploading the candidate artifact.
 

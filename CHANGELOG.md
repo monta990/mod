@@ -8,6 +8,8 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [12.0.6] — 2026-12-15
+
 ### Changed
 
 - **Remove unused configuration mutators** — delete the unreferenced public setters and their single-use configuration-write helpers from BrandManager. The configuration controller already uses the validated, staged saveConfiguration() path as the single write path.
