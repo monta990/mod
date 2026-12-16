@@ -28,6 +28,7 @@ $xml = $read('mod.xml');
 $workflow = $read('.github/workflows/ci.yml');
 $packageScript = $read('scripts/package.sh');
 $releasePolicy = $read('RELEASE.md');
+$brandManager = $read('src/BrandManager.php');
 
 $versionMatch = [];
 $version = preg_match('/<version>([^<]+)<\/version>/', $xml, $versionMatch) === 1
@@ -105,6 +106,11 @@ $expect(!is_dir($root . '/front'), 'The modern GLPI 12 plugin must not add legac
 $expect(!is_dir($root . '/ajax'), 'The modern GLPI 12 plugin must not add legacy ajax/ entry points.');
 $expect(!is_dir($root . '/vendor'), 'The plugin must not ship a private vendor directory.');
 $expect(!is_file($root . '/composer.json') && !is_file($root . '/composer.lock'), 'Composer files are not part of this plugin package.');
+
+$expect(
+    preg_match('/public function\s+(?:setConfiguration|updateConfiguration|setLoginEnabled|setThemeLogosEnabled|setLogosEnabled|setFaviconEnabled)\s*\(/', $brandManager) === 0,
+    'BrandManager must not expose unused legacy configuration mutators.',
+);
 
 foreach (['favicon.ico', 'logo-G-100.png', 'logo-GLPI-100.png', 'logo-GLPI-250.png'] as $forbidden) {
     $expect(!is_file($root . '/resources/images/' . $forbidden), sprintf('Third-party-branded sample resource still exists: %s', $forbidden));

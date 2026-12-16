@@ -533,26 +533,6 @@ final class BrandManager
         }
     }
 
-    /**
-     * @param array<string, mixed> $values
-     */
-    public function setConfiguration(array $values): void
-    {
-        self::writeConfigFile(array_merge(self::readConfigFile(), $values));
-    }
-
-    /**
-     * @param array<string, mixed> $values
-     */
-    public function updateConfiguration(array $values): void
-    {
-        $current = self::readConfigFile();
-        self::writeConfigFile(array_merge($current, $values));
-
-        global $CFG_GLPI;
-        $title = self::getCurrentTitle();
-        $CFG_GLPI['app_name'] = $title !== '' ? $title : 'GLPI';
-    }
 
     /**
      * Save settings and any uploaded resources as one recoverable operation.
@@ -775,24 +755,5 @@ final class BrandManager
         throw new \RuntimeException('The favicon does not contain a valid embedded image.');
     }
 
-    public function setLoginEnabled(bool $enabled): void
-    {
-        $this->updateConfiguration(['login' => $enabled ? '1' : '0']);
-    }
-
-    public function setThemeLogosEnabled(bool $enabled): void
-    {
-        $this->updateConfiguration(['theme_logos' => $enabled ? '1' : '0']);
-    }
-
-    public function setLogosEnabled(bool $enabled): void
-    {
-        $this->updateConfiguration(['show_logos' => $enabled ? '1' : '0']);
-    }
-
-    public function setFaviconEnabled(bool $enabled): void
-    {
-        $this->updateConfiguration(['favicon' => $enabled ? '1' : '0']);
-    }
 
 }
