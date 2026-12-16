@@ -383,6 +383,7 @@ test('preview containers remain hidden when no file is selected', () => {
 
 test('release workflow publishes the final installation ZIP as a direct unwrapped file', () => {
     const workflow = fs.readFileSync(path.resolve(pluginRoot, '.github', 'workflows', 'ci.yml'), 'utf8');
+    const securityWorkflow = fs.readFileSync(path.resolve(pluginRoot, '.github', 'workflows', 'security.yml'), 'utf8');
     const xml = fs.readFileSync(path.join(pluginRoot, 'mod.xml'), 'utf8');
     const version = xml.match(/<version>([^<]+)<\/version>/)?.[1];
     const packageStart = workflow.indexOf('  package:');
@@ -393,6 +394,12 @@ test('release workflow publishes the final installation ZIP as a direct unwrappe
     assert.match(version || '', /^\d+\.\d+\.\d+$/);
     assert.match(workflow, /tags:\s*\n\s*- "\*"/);
     assert.doesNotMatch(workflow, /tags:\s*\n\s*- "\d+(?:\.\d+)*\.\*"/);
+    assert.match(securityWorkflow, /tags:\s*\n\s*- "\*"/);
+    assert.doesNotMatch(securityWorkflow, /tags:\s*\n\s*- "\d+(?:\.\d+)*\.\*"/);
+    assert.match(workflow, /uses: actions\/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7\.2\.0/);
+    assert.match(workflow, /node-version: latest/);
+    assert.match(workflow, /check-latest: true/);
+    assert.ok(workflow.indexOf('name: Set up latest stable Node.js') < workflow.indexOf('Check first-party JavaScript syntax'));
     assert.ok(packageJob.includes('needs: validate'));
     assert.ok(packageJob.includes('outputs:'));
     assert.ok(packageJob.includes('Build and validate the final installation ZIP'));
