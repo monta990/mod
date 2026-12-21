@@ -4,6 +4,9 @@ updates:
     directory: /
     schedule:
       interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: America/Hermosillo
     open-pull-requests-limit: 10
     groups:
       codeql-actions:
@@ -16,6 +19,9 @@ updates:
     directory: /scripts
     schedule:
       interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: America/Hermosillo
     open-pull-requests-limit: 5
     commit-message:
       prefix: "build"
