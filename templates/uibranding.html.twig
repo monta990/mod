@@ -90,7 +90,7 @@
                             <div class="col-12 col-xl-6">
                                 <div class="form-field row align-items-center">
                                     <label class="col-form-label col-xxl-5 text-xxl-end" for="background_input">
-                                        {{ __('Background', 'mod') }} (min. 1920x1080 - JPG)
+                                        {{ __('Background', 'mod') }} (min. 1920x1080 - JPG, max. 5 MiB)
                                     </label>
                                     <div class="col-xxl-7">
                                         <input type="file" class="form-control" name="background" accept="image/jpeg"
@@ -112,7 +112,7 @@
                             <div class="col-12 col-xl-6">
                                 <div class="form-field row align-items-center">
                                     <label class="col-form-label col-xxl-5 text-xxl-end" for="favicon_input">
-                                        {{ __('Favicon', 'mod') }} (16x16 - ICO)
+                                        {{ __('Favicon', 'mod') }} (16x16 - ICO, max. 512 KiB)
                                     </label>
                                     <div class="col-xxl-7">
                                         <input type="file" class="form-control" name="favicon" accept=".ico,image/x-icon"
@@ -149,7 +149,7 @@
                                         <div class="col-12 col-xl-7">
                                             <div class="form-field row align-items-center">
                                                 <label class="col-form-label col-xxl-5 text-xxl-end" for="{{ logo.name }}_input">
-                                                    {{ logo.label }} ({{ logo.size }} - PNG)
+                                                    {{ logo.label }} ({{ logo.size }} - PNG, max. 1 MiB)
                                                 </label>
                                                 <div class="col-xxl-7">
                                                     <input type="file" class="form-control" name="{{ logo.name }}" accept="image/png"
@@ -190,7 +190,7 @@
                                         <div class="col-12 col-xl-7">
                                             <div class="form-field row align-items-center">
                                                 <label class="col-form-label col-xxl-5 text-xxl-end" for="{{ logo.name }}_input">
-                                                    {{ logo.label }} ({{ logo.size }} - PNG)
+                                                    {{ logo.label }} ({{ logo.size }} - PNG, max. 1 MiB)
                                                 </label>
                                                 <div class="col-xxl-7">
                                                     <input type="file" class="form-control" name="{{ logo.name }}" accept="image/png"

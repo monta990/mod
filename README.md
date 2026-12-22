@@ -28,7 +28,7 @@ The release ZIP deliberately retains one top-level `mod/` directory, which is th
 - Show the saved image and preview newly selected images on canvas; upload data is never assigned to DOM URL attributes.
 - Validate uploaded files before replacing existing resources.
 - Preserve administrator settings and uploaded branding assets across plugin updates.
-- Serve public branding assets through allowlisted GLPI Controllers with content fingerprints and conditional HTTP caching.
+- Serve public branding assets through allowlisted GLPI Controllers with immutable content-addressed files, matching SHA-256 ETags and conditional HTTP caching.
 - Check the latest stable GitHub release from the configuration page without blocking the page when GitHub is unavailable.
 
 ## Installation and upgrade
@@ -46,7 +46,7 @@ The plugin is designed for GLPI 12.0.x only. Do not install it on GLPI 10, GLPI 
 Replace the plugin code with the new package and run the normal GLPI plugin update process. The install/update hook:
 
 - Keeps the existing `GLPI_PLUGIN_DOC_DIR/mod/settings.ini`.
-- Keeps administrator uploads in `GLPI_PLUGIN_DOC_DIR/mod/uploads/`.
+- Keeps administrator uploads in `GLPI_PLUGIN_DOC_DIR/mod/uploads/` (new uploads are stored under content-addressed immutable filenames so active responses are never disrupted by replacements).
 - Copies recognized previous upload filenames to the current neutral filenames.
 - Does not delete the old files, overwrite an upload already using a current filename, or modify unrelated files.
 - Uses an idempotent migration marker after all required copies succeed.
@@ -77,14 +77,14 @@ The dimensions below are **minimums**, not exact canvas requirements. Larger ima
 
 | Resource | Format | Minimum dimensions | Maximum upload size |
 |---|---|---:|---:|
-| Small navigation mark | PNG | 40 × 40 px | 2 MiB |
-| Medium navigation logo | PNG | 100 × 55 px | 2 MiB |
-| Large/login logo | PNG | 220 × 130 px | 2 MiB |
-| Theme small white/black marks | PNG | 40 × 40 px | 2 MiB |
-| Theme medium white/black logos | PNG | 100 × 55 px | 2 MiB |
-| Theme large white/black logos | PNG | 220 × 130 px | 2 MiB |
-| Login background | JPG/JPEG | 1920 × 1080 px | 15 MiB |
-| Favicon | ICO | Valid ICO containing a supported embedded image | 2 MiB |
+| Small navigation mark | PNG | 40 × 40 px | 1 MiB |
+| Medium navigation logo | PNG | 100 × 55 px | 1 MiB |
+| Large/login logo | PNG | 220 × 130 px | 1 MiB |
+| Theme small white/black marks | PNG | 40 × 40 px | 1 MiB |
+| Theme medium white/black logos | PNG | 100 × 55 px | 1 MiB |
+| Theme large white/black logos | PNG | 220 × 130 px | 1 MiB |
+| Login background | JPG/JPEG | 1920 × 1080 px | 5 MiB |
+| Favicon | ICO | Valid ICO containing a supported embedded image | 512 KiB |
 
 Uploads are checked for file type, MIME/content consistency, image structure, size and applicable minimum dimensions. A failed upload does not intentionally replace the existing resource. The logo dimensions are based on GLPI's recommended minimums; an image is not rejected merely because it is larger than the sample canvas.
 
@@ -108,6 +108,9 @@ UI Branding stores its settings and administrator uploads under:
 
 - `GLPI_PLUGIN_DOC_DIR/mod/settings.ini`
 - `GLPI_PLUGIN_DOC_DIR/mod/uploads/`
+- `GLPI_PLUGIN_DOC_DIR/mod/resource-fingerprints.json` — automatically maintained SHA-256 metadata for administrator uploads.
+
+The upload limits are 5 MiB for the background JPEG, 1 MiB per PNG logo and 512 KiB for the ICO favicon. Configure PHP with `upload_max_filesize` of at least 5 MiB and `post_max_size` of at least 16 MiB so a form submission containing several replacements is not cut off.
 
 The plugin does not edit GLPI core files. Keep this data directory in the site's normal backup plan.
 

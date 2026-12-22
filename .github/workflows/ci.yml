@@ -175,6 +175,18 @@ jobs:
       - name: Test upgrade data preservation
         run: php tests/test-upgrade-preservation.php
 
+      - name: Title round-trip test
+        run: php tests/test-title-roundtrip.php
+
+      - name: Persisted resource fingerprint test
+        run: php tests/test-resource-fingerprint.php
+
+      - name: Concurrent resource fingerprint publication test
+        run: php tests/test-resource-fingerprint-concurrency.php
+
+      - name: Upload size limits test
+        run: php tests/test-upload-size-limits.php
+
       - name: Test GitHub version checker cache invalidation
         run: php tests/test-github-version-checker.php
 
@@ -248,6 +260,10 @@ jobs:
           set -euo pipefail
           php tests/validate-release.php
           php tests/test-csp-compliance.php
+          php tests/test-title-roundtrip.php
+          php tests/test-resource-fingerprint.php
+          php tests/test-resource-fingerprint-concurrency.php
+          php tests/test-upload-size-limits.php
 
       - name: Build and validate the final installation ZIP
         id: package

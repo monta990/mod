@@ -100,6 +100,9 @@ $expect(
     && str_contains($packageScript, 'LC_ALL=C sort -z')
     && str_contains($packageScript, 'zip -X -q -9')
     && is_file($root . '/tests/test-branding-route.php')
+    && is_file($root . '/tests/fixtures/UploadedFile.php')
+    && is_file($root . '/tests/test-upload-size-limits.php')
+    && is_file($root . '/tests/test-resource-fingerprint-concurrency.php')
     && !str_contains($workflow, '--clobber')
     && !str_contains($workflow, 'ui-branding-release')
     && !str_contains($workflow, 'Build release ZIP'),
@@ -122,7 +125,7 @@ $expect(
 
 foreach ([
     'instance' => 'public function setLogosEnabled(bool $enabled): void',
-    'static'   => "public\nstatic\tfunction\tsetLogosEnabled(bool $enabled): void",
+    'static'   => "public\nstatic\tfunction\tsetLogosEnabled(bool \$enabled): void",
 ] as $methodType => $declaration) {
     $expect(
         preg_match($legacyMutatorPattern, $declaration) === 1,
