@@ -8,6 +8,20 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [12.0.7] — 2026-12-21
+
+### Fixed
+
+- **Page title escaping** — quotes and backslashes are no longer multiplied each time the settings are saved. Titles already affected must be typed again once.
+- **Resource cache invalidation** — publish uploads under SHA-256-derived immutable filenames and atomically switch the manifest pointer, keeping file bytes and ETags paired even for in-flight responses.
+- **Concurrent fingerprint migration** — serialize legacy hashing and upload commits with a shared lock, reread the manifest after acquiring it, and recover interrupted Windows-safe manifest replacements.
+- **Upload size limits** — cap the JPEG background at 5 MiB, each PNG logo at 1 MiB and the ICO favicon at 512 KiB; retain the existing image format and dimension checks.
+
+### Changed
+
+- **Request snapshots** — cache the selected immutable file and its matching fingerprint together for the duration of each request.
+- **Controller cleanup** — remove duplicated return branches in the asset and stylesheet controllers.
+
 ## [12.0.6] — 2026-12-15
 
 ### Changed

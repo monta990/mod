@@ -96,9 +96,8 @@ final class BrandingCssController extends AbstractController
         $response->setSharedMaxAge(31536000);
         $response->headers->set('Cache-Control', 'public, max-age=31536000, s-maxage=31536000, immutable');
 
-        if ($response->isNotModified($request)) {
-            return $response;
-        }
+        // Turns the response into a 304 when the client copy is current.
+        $response->isNotModified($request);
 
         return $response;
     }

@@ -29,8 +29,13 @@ final class AssetController extends AbstractController
             throw new NotFoundHttpException();
         }
 
-        $file = BrandManager::getCurrentResourceFile($resource);
-        if ($file === null || !is_file($file) || !is_readable($file)) {
+        $snapshot = BrandManager::getResourceSnapshot($resource);
+        if ($snapshot === null) {
+            throw new NotFoundHttpException();
+        }
+
+        $file = $snapshot['file'];
+        if (!is_file($file) || !is_readable($file)) {
             throw new NotFoundHttpException();
         }
 
@@ -42,16 +47,15 @@ final class AssetController extends AbstractController
         $response->setMaxAge(31536000);
         $response->setSharedMaxAge(31536000);
         $response->headers->set('Cache-Control', 'public, max-age=31536000, s-maxage=31536000, immutable');
-        $response->setEtag(BrandManager::getResourceFingerprint($resource));
+        $response->setEtag($snapshot['fingerprint']);
         $response->setAutoLastModified();
         $response->setContentDisposition(
             ResponseHeaderBag::DISPOSITION_INLINE,
             basename($file),
         );
 
-        if ($response->isNotModified($request)) {
-            return $response;
-        }
+        // Turns the response into a 304 when the client copy is current.
+        $response->isNotModified($request);
 
         return $response;
     }

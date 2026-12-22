@@ -10,7 +10,9 @@
 
 ## Changes in this candidate
 
-- Add SHA-256 fingerprints to every server-rendered saved-preview URL so a replaced upload cannot remain stuck behind the asset controller's one-year immutable cache.
+- Publish administrator uploads under SHA-256-derived immutable filenames and store the selected filename, content hash, size and modification time in one atomic manifest entry. Old upload files are retained so in-flight responses remain readable after a replacement.
+- Serialize asset-manifest reads, lazy legacy migration and upload/configuration commits with one file lock. Lazy readers reread the manifest after obtaining the exclusive migration lock; an interrupted Windows-safe manifest replacement is recovered from its backup.
+- Cache the selected file and matching fingerprint as one request-scoped snapshot. Bundled defaults remain keyed by plugin version, so normal page requests do not reread image bytes.
 - Restore server-rendered previews for the saved background, favicon and all standard/theme logos.
 - Render newly selected images on existing canvas elements using `createImageBitmap`; upload data is never assigned to `src` or `href`.
 - Fall back to the selected filename rendered with `textContent` when the browser cannot decode a format.
@@ -30,10 +32,10 @@
 ## Architecture and compatibility
 
 - GitHub release lookup uses GLPI's native `Glpi\\Toolbox\\HttpClient`, honoring GLPI proxy/TLS settings with a 10-second request timeout.
-- Settings remain in `GLPI_PLUGIN_DOC_DIR/mod/settings.ini`; administrator uploads remain under `uploads/`.
+- Settings remain in `GLPI_PLUGIN_DOC_DIR/mod/settings.ini`; uploaded assets are kept under `uploads/` using SHA-256-derived immutable filenames. The `resource-fingerprints.json` manifest atomically selects the active file and stores its hash, size and modification time. The adjacent lock serializes readers, lazy migrations and upload transactions; a backup file allows recovery if a Windows-safe manifest replacement is interrupted. Older fixed-name uploads are copied to immutable names the first time they are requested.
 - Public branding assets continue to be served by the existing allowlisted GLPI Controllers.
 - GitHub release lookup continues to use the public `releases/latest` endpoint.
-- Server-side MIME, file-structure, dimension and size validation remains authoritative.
+- Server-side MIME, file-structure, dimension and size validation remains authoritative. Upload caps are 5 MiB for the background JPEG, 1 MiB per PNG logo and 512 KiB for the ICO favicon.
 - The version cache remains a file under the plugin data directory and stores the version that was checked.
 
 ## Validation status
