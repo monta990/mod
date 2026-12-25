@@ -118,6 +118,38 @@ try {
         throw new RuntimeException('The first upload did not persist and use its SHA-256 fingerprint.');
     }
 
+    // Published metadata must remain readable by the web-server account even
+    // when the CLI process that created it runs as a different privileged user.
+    clearstatcache(true, $manifestPath);
+    $manifestPermissions = fileperms($manifestPath);
+    if (!is_int($manifestPermissions) || (($manifestPermissions & 0777) !== 0644)) {
+        throw new RuntimeException('The resource fingerprint manifest is not group/world-readable.');
+    }
+
+    // A lock file pre-created as root may be unwritable by the web user.
+    // flock(LOCK_SH) is valid on a read-only descriptor on supported platforms.
+    $lockPath = dirname($manifestPath) . '/resource-fingerprints.lock';
+    $lockHandle = fopen($lockPath, 'c');
+    if ($lockHandle === false) {
+        throw new RuntimeException('Unable to prepare the fingerprint lock regression fixture.');
+    }
+    fclose($lockHandle);
+    if (!chmod($lockPath, 0444)) {
+        throw new RuntimeException('Unable to make the fingerprint lock fixture read-only.');
+    }
+
+    $lockMethod = new ReflectionMethod(BrandManager::class, 'acquireResourceFingerprintLock');
+    $lock = $lockMethod->invoke(null, LOCK_SH);
+    if (!is_resource($lock)) {
+        throw new RuntimeException('The read-only fingerprint lock could not be acquired.');
+    }
+    $releaseMethod = new ReflectionMethod(BrandManager::class, 'releaseResourceFingerprintLock');
+    $releaseMethod->invoke(null, $lock);
+
+    if (!chmod($lockPath, 0644)) {
+        throw new RuntimeException('Unable to restore fingerprint lock fixture permissions.');
+    }
+
     // The second image has different content, but exactly the same file size
     // and timestamp. The normal saveConfiguration() flow must still rotate
     // the persisted fingerprint because it hashes the staged upload itself.
