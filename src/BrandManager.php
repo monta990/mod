@@ -324,14 +324,15 @@ final class BrandManager
      *
      * @return array<string, array{sha256: string, size: int, mtime: int, file?: string}>
      */
-    private static function readResourceFingerprintManifest(): array
+    private static function readResourceFingerprintManifest(?string $manifestPath = null): array
     {
         $manifest = [];
-        if (!is_file(self::RESOURCE_FINGERPRINTS_FILE)) {
+        $manifestPath ??= self::RESOURCE_FINGERPRINTS_FILE;
+        if (!is_file($manifestPath)) {
             return $manifest;
         }
 
-        $contents = @file_get_contents(self::RESOURCE_FINGERPRINTS_FILE);
+        $contents = @file_get_contents($manifestPath);
         $decoded = is_string($contents) ? json_decode($contents, true) : null;
         if (!is_array($decoded)) {
             return $manifest;
@@ -510,6 +511,69 @@ final class BrandManager
     }
 
     /**
+     * Publish a legacy upload at its content-addressed path without exposing a
+     * partially copied destination. The temporary file lives on the same
+     * filesystem so the final rename is atomic.
+     */
+    private static function publishLegacyResourceCopy(
+        string $sourcePath,
+        string $versionedPath,
+        string $expectedHash,
+    ): bool {
+        $uploadsDirectory = dirname($versionedPath);
+        $temporaryPath = @tempnam($uploadsDirectory, '.resource-migration-');
+        if ($temporaryPath === false) {
+            return false;
+        }
+
+        try {
+            if (!@copy($sourcePath, $temporaryPath)) {
+                return false;
+            }
+
+            $temporaryHash = @hash_file('sha256', $temporaryPath);
+            if (!is_string($temporaryHash) || !hash_equals($expectedHash, $temporaryHash)) {
+                return false;
+            }
+
+            if (!@chmod($temporaryPath, 0644)) {
+                return false;
+            }
+
+            if (is_file($versionedPath)) {
+                $existingHash = @hash_file('sha256', $versionedPath);
+                if (is_string($existingHash) && hash_equals($expectedHash, $existingHash)) {
+                    return true;
+                }
+
+                // A prior interrupted migration may have left a partial file
+                // at this deterministic path. It is not a valid published asset.
+                if (!@unlink($versionedPath)) {
+                    return false;
+                }
+            }
+
+            if (!@rename($temporaryPath, $versionedPath)) {
+                // Another publisher may have completed the same immutable copy.
+                $publishedHash = is_file($versionedPath)
+                    ? @hash_file('sha256', $versionedPath)
+                    : false;
+
+                return is_string($publishedHash) && hash_equals($expectedHash, $publishedHash);
+            }
+
+            clearstatcache(true, $versionedPath);
+            $publishedHash = @hash_file('sha256', $versionedPath);
+
+            return is_string($publishedHash) && hash_equals($expectedHash, $publishedHash);
+        } finally {
+            if (is_file($temporaryPath)) {
+                @unlink($temporaryPath);
+            }
+        }
+    }
+
+    /**
      * Build a file/fingerprint pair while the caller holds the manifest lock.
      *
      * Legacy manifest entries are deliberately rehashed and migrated to a
@@ -573,18 +637,16 @@ final class BrandManager
 
             $versionedFilename = self::getVersionedResourceFilename($resourceName, $hash);
             $versionedPath = self::UPLOADS_DIR . '/' . $versionedFilename;
-            if ($uploadedPath !== $versionedPath) {
-                if (is_file($versionedPath)) {
-                    if (@hash_file('sha256', $versionedPath) !== $hash) {
-                        throw new \RuntimeException('A content-addressed branding asset does not match its filename.');
-                    }
-                } elseif (!@copy($uploadedPath, $versionedPath)) {
-                    // Preserve service availability if migration storage is temporarily unavailable.
-                    return [
-                        'file' => $uploadedPath,
-                        'fingerprint' => $hash,
-                    ];
-                }
+            if (
+                $uploadedPath !== $versionedPath
+                && !self::publishLegacyResourceCopy($uploadedPath, $versionedPath, $hash)
+            ) {
+                // Keep serving the intact legacy source when staging or publishing
+                // the immutable copy is temporarily unavailable.
+                return [
+                    'file' => $uploadedPath,
+                    'fingerprint' => $hash,
+                ];
             }
 
             clearstatcache(true, $versionedPath);
@@ -642,6 +704,103 @@ final class BrandManager
     }
 
     /**
+     * Resolve an asset without creating a lock file or mutating persistent data.
+     * This keeps public assets available on installations whose data directory
+     * is readable but temporarily not writable. Legacy assets are hashed in place
+     * and migration is deferred until a later request can obtain LOCK_EX.
+     *
+     * @return array{file: string, fingerprint: string}|null
+     */
+    private static function getReadOnlyResourceSnapshot(string $resourceName): ?array
+    {
+        $manifestPath = is_file(self::RESOURCE_FINGERPRINTS_FILE)
+            ? self::RESOURCE_FINGERPRINTS_FILE
+            : self::RESOURCE_FINGERPRINTS_BACKUP_FILE;
+        $manifest = self::readResourceFingerprintManifest($manifestPath);
+        if ($manifest === [] && $manifestPath !== self::RESOURCE_FINGERPRINTS_BACKUP_FILE) {
+            $manifest = self::readResourceFingerprintManifest(self::RESOURCE_FINGERPRINTS_BACKUP_FILE);
+        }
+
+        $resource = self::getImageResources()[$resourceName];
+        $entry = $manifest[$resourceName] ?? null;
+
+        if (is_array($entry) && isset($entry['file'])) {
+            $publishedPath = self::UPLOADS_DIR . '/' . $entry['file'];
+            if (
+                is_file($publishedPath)
+                && is_readable($publishedPath)
+                && self::hasMinimumImageDimensions($resourceName, $publishedPath)
+            ) {
+                clearstatcache(true, $publishedPath);
+                $size = @filesize($publishedPath);
+                $mtime = @filemtime($publishedPath);
+                $isContentAddressed = $entry['file'] === self::getVersionedResourceFilename(
+                    $resourceName,
+                    $entry['sha256'],
+                );
+
+                if (
+                    $isContentAddressed
+                    && is_int($size)
+                    && is_int($mtime)
+                    && $entry['size'] === $size
+                    && $entry['mtime'] === $mtime
+                ) {
+                    return [
+                        'file' => $publishedPath,
+                        'fingerprint' => $entry['sha256'],
+                    ];
+                }
+
+                $actualHash = @hash_file('sha256', $publishedPath);
+                if (
+                    is_string($actualHash)
+                    && (!$isContentAddressed || hash_equals($entry['sha256'], $actualHash))
+                ) {
+                    return [
+                        'file' => $publishedPath,
+                        'fingerprint' => $actualHash,
+                    ];
+                }
+            }
+        }
+
+        $legacyPath = $resource['current'];
+        if (
+            is_file($legacyPath)
+            && is_readable($legacyPath)
+            && self::hasMinimumImageDimensions($resourceName, $legacyPath)
+        ) {
+            $legacyHash = @hash_file('sha256', $legacyPath);
+            if (is_string($legacyHash)) {
+                return [
+                    'file' => $legacyPath,
+                    'fingerprint' => $legacyHash,
+                ];
+            }
+        }
+
+        $defaultPath = $resource['default'];
+        if (
+            is_file($defaultPath)
+            && is_readable($defaultPath)
+            && self::hasMinimumImageDimensions($resourceName, $defaultPath)
+        ) {
+            $version = defined('PLUGIN_MOD_VERSION') ? PLUGIN_MOD_VERSION : '0';
+
+            return [
+                'file' => $defaultPath,
+                'fingerprint' => hash(
+                    'sha256',
+                    'ui-branding-default:' . $version . ':' . basename($defaultPath),
+                ),
+            ];
+        }
+
+        return null;
+    }
+
+    /**
      * Return the selected file and its matching fingerprint from one manifest
      * generation. The returned file is immutable once it is published.
      *
@@ -658,7 +817,15 @@ final class BrandManager
         }
 
         $requiresExclusive = false;
-        $lock = self::acquireResourceFingerprintLock(LOCK_SH);
+        try {
+            $lock = self::acquireResourceFingerprintLock(LOCK_SH);
+        } catch (\RuntimeException) {
+            $snapshot = self::getReadOnlyResourceSnapshot($resourceName);
+            self::$resourceSnapshotCache[$resourceName] = $snapshot;
+
+            return $snapshot;
+        }
+
         try {
             if (
                 !is_file(self::RESOURCE_FINGERPRINTS_FILE)
@@ -684,7 +851,15 @@ final class BrandManager
             self::releaseResourceFingerprintLock($lock);
         }
 
-        $lock = self::acquireResourceFingerprintLock(LOCK_EX);
+        try {
+            $lock = self::acquireResourceFingerprintLock(LOCK_EX);
+        } catch (\RuntimeException) {
+            $snapshot = self::getReadOnlyResourceSnapshot($resourceName);
+            self::$resourceSnapshotCache[$resourceName] = $snapshot;
+
+            return $snapshot;
+        }
+
         try {
             self::recoverResourceFingerprintManifest();
             $manifest = self::readResourceFingerprintManifest();
@@ -1111,6 +1286,9 @@ final class BrandManager
 
             // Read settings while holding the same lock so concurrent saves do
             // not publish stale manifest snapshots or overwrite each other's values.
+            // The in-process cache may predate another worker's committed settings.
+            // Reload disk state while holding the transaction lock before merging.
+            self::$configCache = null;
             $normalized = self::normalizeConfig(array_merge(self::readConfigFile(), $values));
 
             foreach ($stagedFingerprints as $resourceName => $fingerprint) {
