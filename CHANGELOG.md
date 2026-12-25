@@ -16,6 +16,9 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - **Resource cache invalidation** — publish uploads under SHA-256-derived immutable filenames and atomically switch the manifest pointer, keeping file bytes and ETags paired even for in-flight responses.
 - **Concurrent fingerprint migration** — serialize legacy hashing and upload commits with a shared lock, reread the manifest after acquiring it, and recover interrupted Windows-safe manifest replacements.
 - **Upload size limits** — cap the JPEG background at 5 MiB, each PNG logo at 1 MiB and the ICO favicon at 512 KiB; retain the existing image format and dimension checks.
+- **Read-only asset availability** — continue serving verified uploaded or bundled images when the persistent data directory cannot create a lock file; defer all migration and publication writes until an exclusive lock is available.
+- **Interrupted legacy migration** — stage content-addressed copies in a same-directory temporary file, verify the SHA-256 and permissions, then atomically rename; discard failed temporary copies and recover stale partial destinations.
+- **Concurrent settings saves** — reload persisted settings inside the exclusive transaction lock before merging partial updates, avoiding stale in-process configuration values.
 
 ### Changed
 
