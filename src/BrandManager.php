@@ -522,7 +522,14 @@ final class BrandManager
     ): bool {
         $uploadsDirectory = dirname($versionedPath);
         $temporaryPath = @tempnam($uploadsDirectory, '.resource-migration-');
-        if ($temporaryPath === false) {
+        if (
+            $temporaryPath === false
+            || dirname($temporaryPath) !== $uploadsDirectory
+        ) {
+            if (is_string($temporaryPath) && is_file($temporaryPath)) {
+                @unlink($temporaryPath);
+            }
+
             return false;
         }
 
