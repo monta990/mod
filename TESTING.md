@@ -58,6 +58,9 @@ Before testing an update, back up the database and `GLPI_PLUGIN_DOC_DIR/mod/`. R
 - [ ] Confirm uploaded resources use SHA-256-derived immutable filenames and the manifest stores the matching filename, hash, size and modification time in one entry.
 - [ ] Replace a resource while an earlier response is still using it; confirm the old immutable file remains available and the new manifest entry selects the new file and hash together.
 - [ ] Confirm a lazy legacy-fingerprint request waits for an upload transaction, rereads the manifest after obtaining the lock, and cannot overwrite a newer upload entry.
+- [ ] When the plugin data directory is readable but not writable and no lock file exists, confirm existing branding assets remain available and no migration or manifest write is attempted.
+- [ ] Interrupt a legacy copy or leave a partial content-addressed destination; confirm the next migration replaces it only after verifying the complete SHA-256 copy and leaves no temporary files.
+- [ ] Cache settings, externally update `settings.ini`, then save only one option; confirm the omitted settings retain the latest values from disk.
 - [ ] Confirm selecting a supported image displays a canvas preview, clearing the selection restores the saved image, and unsupported formats use literal filename text. Confirm no upload-derived value is assigned to a DOM URL attribute.
 
 ## 4. Upload validation and failure handling
