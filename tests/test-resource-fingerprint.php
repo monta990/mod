@@ -118,6 +118,24 @@ try {
         throw new RuntimeException('The first upload did not persist and use its SHA-256 fingerprint.');
     }
 
+    // A process-local settings cache must not overwrite a newer configuration
+    // committed by another PHP worker before this partial save.
+    $settingsPath = dirname($manifestPath) . '/settings.ini';
+    BrandManager::getConfiguration();
+    $externalTitle = 'External concurrent title';
+    $externalSettings = "title=\"" . $externalTitle . "\"\n"
+        . "login=\"0\"\n"
+        . "theme_logos=\"0\"\n"
+        . "show_logos=\"1\"\n"
+        . "favicon=\"0\"\n";
+    if (file_put_contents($settingsPath, $externalSettings) === false) {
+        throw new RuntimeException('Unable to simulate a concurrent settings update.');
+    }
+    $manager->saveConfiguration(['favicon' => '1']);
+    if (BrandManager::getCurrentTitle() !== $externalTitle) {
+        throw new RuntimeException('A partial settings save overwrote a newer title from disk.');
+    }
+
     // Published metadata must remain readable by the web-server account even
     // when the CLI process that created it runs as a different privileged user.
     clearstatcache(true, $manifestPath);
@@ -197,6 +215,60 @@ try {
     }
 
     $legacyExpectedHash = hash('sha256', $legacyImage);
+    $legacyVersionedFilename = 'sample-logo-horizontal.' . $legacyExpectedHash . '.png';
+    $legacyVersionedPath = $uploadDir . '/' . $legacyVersionedFilename;
+
+    // Read-only operation must continue serving the intact legacy image without
+    // creating a versioned copy or changing the manifest.
+    $readOnlyMethod = new ReflectionMethod(BrandManager::class, 'getReadOnlyResourceSnapshot');
+    $readOnlySnapshot = $readOnlyMethod->invoke(null, 'logo_m');
+    if (
+        !is_array($readOnlySnapshot)
+        || ($readOnlySnapshot['file'] ?? null) !== $legacyPath
+        || ($readOnlySnapshot['fingerprint'] ?? null) !== $legacyExpectedHash
+        || is_file($legacyVersionedPath)
+    ) {
+        throw new RuntimeException('Read-only asset resolution did not serve the legacy upload without migration.');
+    }
+
+    // A migration interrupted by a failed copy may leave a partial deterministic
+    // destination from older plugin code. The next migration must replace it.
+    if (file_put_contents($legacyVersionedPath, 'partial-copy') === false) {
+        throw new RuntimeException('Unable to create the interrupted migration fixture.');
+    }
+
+    // Exercise the actual no-lock fallback when the data directory is not writable.
+    // Root bypasses POSIX mode bits, so the integration check is limited to non-root CI.
+    if (function_exists('posix_geteuid') && posix_geteuid() !== 0) {
+        if (is_file($lockPath) && !unlink($lockPath)) {
+            throw new RuntimeException('Unable to remove the lock fixture.');
+        }
+
+        $dataDirectory = dirname($manifestPath);
+        if (!chmod($dataDirectory, 0555)) {
+            throw new RuntimeException('Unable to make the plugin data directory read-only.');
+        }
+
+        try {
+            $resetCache = new ReflectionMethod(BrandManager::class, 'resetCache');
+            $resetCache->invoke(null);
+            $fallbackSnapshot = BrandManager::getResourceSnapshot('logo_m');
+            if (
+                !is_array($fallbackSnapshot)
+                || ($fallbackSnapshot['file'] ?? null) !== $legacyPath
+                || ($fallbackSnapshot['fingerprint'] ?? null) !== $legacyExpectedHash
+                || is_file($lockPath)
+            ) {
+                throw new RuntimeException('Assets were unavailable when the lock file could not be created.');
+            }
+        } finally {
+            chmod($dataDirectory, 0755);
+        }
+    }
+
+    $resetCache = new ReflectionMethod(BrandManager::class, 'resetCache');
+    $resetCache->invoke(null);
+
     $legacyFingerprint = BrandManager::getResourceFingerprint('logo_m');
     $migratedPath = BrandManager::getCurrentResourceFile('logo_m');
     $migratedManifest = json_decode((string) file_get_contents($manifestPath), true);
@@ -208,8 +280,14 @@ try {
         || !is_string($migratedPath)
         || ($migratedManifest['logo_m']['file'] ?? null) !== basename($migratedPath)
         || $migratedPath === $legacyPath
+        || @hash_file('sha256', $legacyVersionedPath) !== $legacyExpectedHash
     ) {
         throw new RuntimeException('A legacy upload was not lazily migrated into the fingerprint manifest.');
+    }
+
+    $leftoverMigrationFiles = glob($uploadDir . '/.resource-migration-*') ?: [];
+    if ($leftoverMigrationFiles !== []) {
+        throw new RuntimeException('A legacy migration left temporary files behind.');
     }
 } finally {
     if (is_dir($testRoot)) {
