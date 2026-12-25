@@ -44,6 +44,7 @@ if (!class_exists(Toolbox::class, false)) {
 $testRoot = sys_get_temp_dir() . '/mod-fingerprint-' . bin2hex(random_bytes(6));
 $uploadDir = $testRoot . '/mod/uploads';
 $manifestPath = $testRoot . '/mod/resource-fingerprints.json';
+$lockPath = $testRoot . '/mod/resource-fingerprints.lock';
 
 define('GLPI_ROOT', true);
 define('GLPI_PLUGIN_DOC_DIR', $testRoot);
