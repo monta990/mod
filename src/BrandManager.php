@@ -275,7 +275,8 @@ final class BrandManager
     private static function acquireResourceFingerprintLock(int $lockType)
     {
         self::ensureDir(self::FILES_DIR);
-        $handle = @fopen(self::RESOURCE_FINGERPRINTS_LOCK_FILE, 'c');
+        $handle = @fopen(self::RESOURCE_FINGERPRINTS_LOCK_FILE, 'c')
+            ?: @fopen(self::RESOURCE_FINGERPRINTS_LOCK_FILE, 'r');
         if ($handle === false || !flock($handle, $lockType)) {
             if (is_resource($handle)) {
                 fclose($handle);
@@ -434,6 +435,9 @@ final class BrandManager
         try {
             if (file_put_contents($temporaryFile, $contents . "\n", LOCK_EX) === false) {
                 throw new \RuntimeException('Unable to write resource fingerprint metadata.');
+            }
+            if (!@chmod($temporaryFile, 0644)) {
+                throw new \RuntimeException('Unable to set resource fingerprint metadata permissions.');
             }
 
             if (is_file(self::RESOURCE_FINGERPRINTS_BACKUP_FILE)) {
@@ -892,6 +896,9 @@ final class BrandManager
         try {
             if (file_put_contents($tempFile, $content, LOCK_EX) === false) {
                 throw new \RuntimeException('Unable to write plugin configuration.');
+            }
+            if (!@chmod($tempFile, 0644)) {
+                throw new \RuntimeException('Unable to set plugin configuration permissions.');
             }
 
             // Windows does not consistently allow rename() to overwrite an
