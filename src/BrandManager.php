@@ -23,6 +23,9 @@ final class BrandManager
     public const FILES_DIR = GLPI_PLUGIN_DOC_DIR . '/mod';
     public const UPLOADS_DIR = self::FILES_DIR . '/uploads';
     private const CONFIG_FILE = self::FILES_DIR . '/settings.ini';
+    private const RESOURCE_FINGERPRINTS_FILE = self::FILES_DIR . '/resource-fingerprints.json';
+    private const RESOURCE_FINGERPRINTS_LOCK_FILE = self::FILES_DIR . '/resource-fingerprints.lock';
+    private const RESOURCE_FINGERPRINTS_BACKUP_FILE = self::FILES_DIR . '/resource-fingerprints.json.backup';
     private const LEGACY_UPLOAD_MIGRATION_MARKER = self::FILES_DIR . '/.legacy-upload-names-migrated';
     private const LEGACY_UPLOAD_FILENAMES = [
         'favicon.ico'                => 'sample-icon.ico',
@@ -51,7 +54,7 @@ final class BrandManager
             'default'        => 'background.jpg',
             'extensions'     => ['jpg', 'jpeg'],
             'mime'           => 'image/jpeg',
-            'max_size'       => 15 * 1024 * 1024,
+            'max_size'       => 5 * 1024 * 1024,
             'min_dimensions' => [1920, 1080],
         ],
         'favicon' => [
@@ -59,7 +62,7 @@ final class BrandManager
             'default'        => 'sample-icon.ico',
             'extensions'     => ['ico'],
             'mime'           => null,
-            'max_size'       => 2 * 1024 * 1024,
+            'max_size'       => 512 * 1024,
             'min_dimensions' => null,
         ],
         'logo_s' => [
@@ -67,7 +70,7 @@ final class BrandManager
             'default'        => 'sample-logo-mark.png',
             'extensions'     => ['png'],
             'mime'            => 'image/png',
-            'max_size'       => 2 * 1024 * 1024,
+            'max_size'       => 1 * 1024 * 1024,
             'min_dimensions' => [40, 40],
         ],
         'logo_m' => [
@@ -75,7 +78,7 @@ final class BrandManager
             'default'        => 'sample-logo-horizontal.png',
             'extensions'     => ['png'],
             'mime'            => 'image/png',
-            'max_size'       => 2 * 1024 * 1024,
+            'max_size'       => 1 * 1024 * 1024,
             'min_dimensions' => [100, 55],
         ],
         'logo_l' => [
@@ -83,7 +86,7 @@ final class BrandManager
             'default'        => 'sample-logo-login.png',
             'extensions'     => ['png'],
             'mime'            => 'image/png',
-            'max_size'       => 2 * 1024 * 1024,
+            'max_size'       => 1 * 1024 * 1024,
             'min_dimensions' => [220, 130],
         ],
         'logo_s_black' => [
@@ -91,7 +94,7 @@ final class BrandManager
             'default'        => 'sample-logo-mark-dark.png',
             'extensions'     => ['png'],
             'mime'            => 'image/png',
-            'max_size'       => 2 * 1024 * 1024,
+            'max_size'       => 1 * 1024 * 1024,
             'min_dimensions' => [40, 40],
         ],
         'logo_s_white' => [
@@ -99,7 +102,7 @@ final class BrandManager
             'default'        => 'sample-logo-mark-light.png',
             'extensions'     => ['png'],
             'mime'            => 'image/png',
-            'max_size'       => 2 * 1024 * 1024,
+            'max_size'       => 1 * 1024 * 1024,
             'min_dimensions' => [40, 40],
         ],
         'logo_m_black' => [
@@ -107,7 +110,7 @@ final class BrandManager
             'default'        => 'sample-logo-horizontal-dark.png',
             'extensions'     => ['png'],
             'mime'            => 'image/png',
-            'max_size'       => 2 * 1024 * 1024,
+            'max_size'       => 1 * 1024 * 1024,
             'min_dimensions' => [100, 55],
         ],
         'logo_m_white' => [
@@ -115,7 +118,7 @@ final class BrandManager
             'default'        => 'sample-logo-horizontal-light.png',
             'extensions'     => ['png'],
             'mime'            => 'image/png',
-            'max_size'       => 2 * 1024 * 1024,
+            'max_size'       => 1 * 1024 * 1024,
             'min_dimensions' => [100, 55],
         ],
         'logo_l_black' => [
@@ -123,7 +126,7 @@ final class BrandManager
             'default'        => 'sample-logo-login-dark.png',
             'extensions'     => ['png'],
             'mime'            => 'image/png',
-            'max_size'       => 2 * 1024 * 1024,
+            'max_size'       => 1 * 1024 * 1024,
             'min_dimensions' => [220, 130],
         ],
         'logo_l_white' => [
@@ -131,10 +134,22 @@ final class BrandManager
             'default'        => 'sample-logo-login-light.png',
             'extensions'     => ['png'],
             'mime'            => 'image/png',
-            'max_size'       => 2 * 1024 * 1024,
+            'max_size'       => 1 * 1024 * 1024,
             'min_dimensions' => [220, 130],
         ],
     ];
+
+    /** @var array{title: string, login: string, theme_logos: string, show_logos: string, favicon: string}|null */
+    private static ?array $configCache = null;
+
+    /** @var array<string, array{file: string, fingerprint: string}|null> */
+    private static array $resourceSnapshotCache = [];
+
+    private static function resetCache(): void
+    {
+        self::$configCache = null;
+        self::$resourceSnapshotCache = [];
+    }
 
     public static function getResourceDir(): string
     {
@@ -212,33 +227,9 @@ final class BrandManager
 
     public static function getCurrentResourceFile(string $resourceName): ?string
     {
-        if (!self::isValidResourceKey($resourceName)) {
-            return null;
-        }
+        $snapshot = self::getResourceSnapshot($resourceName);
 
-        $resource = self::getImageResources()[$resourceName];
-
-        // Retain administrator uploads, but do not serve files that fall
-        // below GLPI's recommended minimum dimensions. Larger images are valid;
-        // exact width/height equality is deliberately not required. Use the
-        // bundled default when a legacy upload is below the minimum.
-        if (
-            is_file($resource['current'])
-            && is_readable($resource['current'])
-            && self::hasMinimumImageDimensions($resourceName, $resource['current'])
-        ) {
-            return $resource['current'];
-        }
-
-        if (
-            is_file($resource['default'])
-            && is_readable($resource['default'])
-            && self::hasMinimumImageDimensions($resourceName, $resource['default'])
-        ) {
-            return $resource['default'];
-        }
-
-        return null;
+        return $snapshot['file'] ?? null;
     }
 
     public static function getResourceVersion(string $resourceName): string
@@ -251,15 +242,703 @@ final class BrandManager
         return (string) ((int) @filemtime($file));
     }
 
-    public static function getResourceFingerprint(string $resourceName): string
+    /**
+     * Generate a content-addressed filename for an uploaded resource.
+     *
+     * Published files are immutable: a new upload never overwrites the file
+     * currently referenced by the manifest. The manifest update is therefore
+     * the single publication point for the file and its fingerprint.
+     */
+    private static function getVersionedResourceFilename(string $resourceName, string $sha256): string
     {
-        $file = self::getCurrentResourceFile($resourceName);
-        if ($file === null) {
-            return '0';
+        $filename = self::RESOURCE_DEFINITIONS[$resourceName]['filename'];
+        $extension = pathinfo($filename, PATHINFO_EXTENSION);
+        $basename = pathinfo($filename, PATHINFO_FILENAME);
+
+        return sprintf('%s.%s.%s', $basename, $sha256, $extension);
+    }
+
+    private static function isValidManifestFilename(string $resourceName, string $filename, string $sha256): bool
+    {
+        $legacyFilename = self::RESOURCE_DEFINITIONS[$resourceName]['filename'];
+
+        return $filename === $legacyFilename
+            || $filename === self::getVersionedResourceFilename($resourceName, $sha256);
+    }
+
+    /**
+     * Acquire the lock shared by manifest readers, legacy migrations and uploads.
+     *
+     * @param int<0, 7> $lockType
+     * @return resource
+     */
+    private static function acquireResourceFingerprintLock(int $lockType)
+    {
+        self::ensureDir(self::FILES_DIR);
+        $handle = @fopen(self::RESOURCE_FINGERPRINTS_LOCK_FILE, 'c')
+            ?: @fopen(self::RESOURCE_FINGERPRINTS_LOCK_FILE, 'r');
+        if ($handle === false || !flock($handle, $lockType)) {
+            if (is_resource($handle)) {
+                fclose($handle);
+            }
+
+            throw new \RuntimeException('Unable to lock branding resource fingerprints.');
         }
 
-        $hash = @hash_file('sha256', $file);
-        return is_string($hash) ? $hash : self::getResourceVersion($resourceName);
+        return $handle;
+    }
+
+    /**
+     * @param resource $handle
+     */
+    private static function releaseResourceFingerprintLock($handle): void
+    {
+        if (is_resource($handle)) {
+            flock($handle, LOCK_UN);
+            fclose($handle);
+        }
+    }
+
+    /**
+     * Recover a manifest replacement interrupted between the Windows-safe
+     * backup rename and installation of the new manifest. Caller must hold LOCK_EX.
+     */
+    private static function recoverResourceFingerprintManifest(): void
+    {
+        if (!is_file(self::RESOURCE_FINGERPRINTS_FILE) && is_file(self::RESOURCE_FINGERPRINTS_BACKUP_FILE)) {
+            if (!@rename(self::RESOURCE_FINGERPRINTS_BACKUP_FILE, self::RESOURCE_FINGERPRINTS_FILE)) {
+                throw new \RuntimeException('Unable to recover the previous resource fingerprint manifest.');
+            }
+
+            return;
+        }
+
+        if (is_file(self::RESOURCE_FINGERPRINTS_FILE) && is_file(self::RESOURCE_FINGERPRINTS_BACKUP_FILE)) {
+            @unlink(self::RESOURCE_FINGERPRINTS_BACKUP_FILE);
+        }
+    }
+
+    /**
+     * Read the persisted fingerprints. Callers must hold a shared or exclusive
+     * resource-fingerprint lock for the whole read/use operation.
+     *
+     * @return array<string, array{sha256: string, size: int, mtime: int, file?: string}>
+     */
+    private static function readResourceFingerprintManifest(?string $manifestPath = null): array
+    {
+        $manifest = [];
+        $manifestPath ??= self::RESOURCE_FINGERPRINTS_FILE;
+        if (!is_file($manifestPath)) {
+            return $manifest;
+        }
+
+        $contents = @file_get_contents($manifestPath);
+        $decoded = is_string($contents) ? json_decode($contents, true) : null;
+        if (!is_array($decoded)) {
+            return $manifest;
+        }
+
+        foreach ($decoded as $resourceName => $entry) {
+            if (
+                !is_string($resourceName)
+                || !self::isValidResourceKey($resourceName)
+                || !is_array($entry)
+                || !isset($entry['sha256'], $entry['size'], $entry['mtime'])
+                || !is_string($entry['sha256'])
+                || preg_match('/^[a-f0-9]{64}$/D', $entry['sha256']) !== 1
+                || !is_int($entry['size'])
+                || $entry['size'] <= 0
+                || !is_int($entry['mtime'])
+                || $entry['mtime'] < 0
+            ) {
+                continue;
+            }
+
+            $normalized = [
+                'sha256' => $entry['sha256'],
+                'size' => $entry['size'],
+                'mtime' => $entry['mtime'],
+            ];
+
+            if (isset($entry['file'])) {
+                if (
+                    !is_string($entry['file'])
+                    || !self::isValidManifestFilename($resourceName, $entry['file'], $entry['sha256'])
+                ) {
+                    continue;
+                }
+
+                $normalized['file'] = $entry['file'];
+            }
+
+            $manifest[$resourceName] = $normalized;
+        }
+
+        return $manifest;
+    }
+
+    /**
+     * Persist the manifest using a same-directory temporary file and a recoverable
+     * backup rename for Windows. Caller must hold LOCK_EX.
+     *
+     * @param array<string, array{sha256: string, size: int, mtime: int, file?: string}> $manifest
+     */
+    private static function writeResourceFingerprintManifest(array $manifest): void
+    {
+        $normalized = [];
+        foreach ($manifest as $resourceName => $entry) {
+            if (
+                !is_string($resourceName)
+                || !self::isValidResourceKey($resourceName)
+                || !is_array($entry)
+                || !isset($entry['sha256'], $entry['size'], $entry['mtime'])
+                || !is_string($entry['sha256'])
+                || preg_match('/^[a-f0-9]{64}$/D', $entry['sha256']) !== 1
+                || !is_int($entry['size'])
+                || $entry['size'] <= 0
+                || !is_int($entry['mtime'])
+                || $entry['mtime'] < 0
+            ) {
+                continue;
+            }
+
+            $normalizedEntry = [
+                'sha256' => $entry['sha256'],
+                'size' => $entry['size'],
+                'mtime' => $entry['mtime'],
+            ];
+
+            if (isset($entry['file'])) {
+                if (
+                    !is_string($entry['file'])
+                    || !self::isValidManifestFilename($resourceName, $entry['file'], $entry['sha256'])
+                ) {
+                    continue;
+                }
+
+                $normalizedEntry['file'] = $entry['file'];
+            }
+
+            $normalized[$resourceName] = $normalizedEntry;
+        }
+
+        $contents = json_encode($normalized, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
+        if (!is_string($contents)) {
+            throw new \RuntimeException('Unable to encode resource fingerprint metadata.');
+        }
+
+        self::ensureDir(self::FILES_DIR);
+        $temporaryFile = tempnam(self::FILES_DIR, '.fingerprints-');
+        if ($temporaryFile === false) {
+            throw new \RuntimeException('Unable to create temporary resource fingerprint metadata.');
+        }
+
+        try {
+            if (file_put_contents($temporaryFile, $contents . "\n", LOCK_EX) === false) {
+                throw new \RuntimeException('Unable to write resource fingerprint metadata.');
+            }
+            if (!@chmod($temporaryFile, 0644)) {
+                throw new \RuntimeException('Unable to set resource fingerprint metadata permissions.');
+            }
+
+            if (is_file(self::RESOURCE_FINGERPRINTS_BACKUP_FILE)) {
+                if (!is_file(self::RESOURCE_FINGERPRINTS_FILE)) {
+                    throw new \RuntimeException('A previous resource fingerprint transaction requires recovery.');
+                }
+                if (!@unlink(self::RESOURCE_FINGERPRINTS_BACKUP_FILE)) {
+                    throw new \RuntimeException('Unable to clear the previous resource fingerprint backup.');
+                }
+            }
+
+            $hadPreviousFile = is_file(self::RESOURCE_FINGERPRINTS_FILE);
+            if (
+                $hadPreviousFile
+                && !rename(self::RESOURCE_FINGERPRINTS_FILE, self::RESOURCE_FINGERPRINTS_BACKUP_FILE)
+            ) {
+                throw new \RuntimeException('Unable to back up resource fingerprint metadata.');
+            }
+
+            if (!rename($temporaryFile, self::RESOURCE_FINGERPRINTS_FILE)) {
+                if (
+                    $hadPreviousFile
+                    && is_file(self::RESOURCE_FINGERPRINTS_BACKUP_FILE)
+                    && !is_file(self::RESOURCE_FINGERPRINTS_FILE)
+                ) {
+                    @rename(self::RESOURCE_FINGERPRINTS_BACKUP_FILE, self::RESOURCE_FINGERPRINTS_FILE);
+                }
+
+                throw new \RuntimeException('Unable to replace resource fingerprint metadata.');
+            }
+
+            if (is_file(self::RESOURCE_FINGERPRINTS_BACKUP_FILE)) {
+                @unlink(self::RESOURCE_FINGERPRINTS_BACKUP_FILE);
+            }
+        } finally {
+            if (is_file($temporaryFile)) {
+                @unlink($temporaryFile);
+            }
+        }
+    }
+
+    /**
+     * Resolve the currently published or legacy uploaded file from the manifest.
+     *
+     * @param array{default: string, current: string, accept: list<string>} $resource
+     * @param array{sha256: string, size: int, mtime: int, file?: string}|null $entry
+     */
+    private static function getUploadedResourcePath(array $resource, ?array $entry, string $resourceName): ?string
+    {
+        if (is_array($entry) && isset($entry['file'])) {
+            $publishedPath = self::UPLOADS_DIR . '/' . $entry['file'];
+            if (
+                is_file($publishedPath)
+                && is_readable($publishedPath)
+                && self::hasMinimumImageDimensions($resourceName, $publishedPath)
+            ) {
+                return $publishedPath;
+            }
+        }
+
+        if (
+            is_file($resource['current'])
+            && is_readable($resource['current'])
+            && self::hasMinimumImageDimensions($resourceName, $resource['current'])
+        ) {
+            return $resource['current'];
+        }
+
+        return null;
+    }
+
+    /**
+     * Publish a legacy upload at its content-addressed path without exposing a
+     * partially copied destination. The temporary file lives on the same
+     * filesystem so the final rename is atomic.
+     */
+    private static function publishLegacyResourceCopy(
+        string $sourcePath,
+        string $versionedPath,
+        string $expectedHash,
+    ): bool {
+        $uploadsDirectory = dirname($versionedPath);
+        $temporaryPath = @tempnam($uploadsDirectory, '.resource-migration-');
+        if (
+            $temporaryPath === false
+            || dirname($temporaryPath) !== $uploadsDirectory
+        ) {
+            if (is_string($temporaryPath) && is_file($temporaryPath)) {
+                @unlink($temporaryPath);
+            }
+
+            return false;
+        }
+
+        try {
+            if (!@copy($sourcePath, $temporaryPath)) {
+                return false;
+            }
+
+            $temporaryHash = @hash_file('sha256', $temporaryPath);
+            if (!is_string($temporaryHash) || !hash_equals($expectedHash, $temporaryHash)) {
+                return false;
+            }
+
+            if (!@chmod($temporaryPath, 0644)) {
+                return false;
+            }
+
+            if (is_file($versionedPath)) {
+                $existingHash = @hash_file('sha256', $versionedPath);
+                if (is_string($existingHash) && hash_equals($expectedHash, $existingHash)) {
+                    return true;
+                }
+
+                // A prior interrupted migration may have left a partial file
+                // at this deterministic path. It is not a valid published asset.
+                if (!@unlink($versionedPath)) {
+                    return false;
+                }
+            }
+
+            if (!@rename($temporaryPath, $versionedPath)) {
+                // Another publisher may have completed the same immutable copy.
+                $publishedHash = is_file($versionedPath)
+                    ? @hash_file('sha256', $versionedPath)
+                    : false;
+
+                return is_string($publishedHash) && hash_equals($expectedHash, $publishedHash);
+            }
+
+            clearstatcache(true, $versionedPath);
+            $publishedHash = @hash_file('sha256', $versionedPath);
+
+            return is_string($publishedHash) && hash_equals($expectedHash, $publishedHash);
+        } finally {
+            if (is_file($temporaryPath)) {
+                @unlink($temporaryPath);
+            }
+        }
+    }
+
+    /**
+     * Build a file/fingerprint pair while the caller holds the manifest lock.
+     *
+     * Legacy manifest entries are deliberately rehashed and migrated to a
+     * content-addressed filename. Only entries that point to the expected
+     * content-addressed file can use the inexpensive size/mtime check.
+     *
+     * @param array<string, array{sha256: string, size: int, mtime: int, file?: string}> $manifest
+     * @param bool $allowMigration True only while holding LOCK_EX.
+     * @param bool $requiresExclusive Set when a shared reader must retry with LOCK_EX.
+     * @return array{file: string, fingerprint: string}|null
+     */
+    private static function buildResourceSnapshot(
+        string $resourceName,
+        array $manifest,
+        bool $allowMigration,
+        bool &$requiresExclusive,
+    ): ?array {
+        $requiresExclusive = false;
+        $resource = self::getImageResources()[$resourceName];
+        $entry = $manifest[$resourceName] ?? null;
+        $uploadedPath = self::getUploadedResourcePath($resource, $entry, $resourceName);
+
+        if ($uploadedPath !== null) {
+            clearstatcache(true, $uploadedPath);
+            $size = @filesize($uploadedPath);
+            $mtime = @filemtime($uploadedPath);
+            $expectedVersionedFile = is_array($entry)
+                ? self::getVersionedResourceFilename($resourceName, $entry['sha256'])
+                : null;
+
+            if (
+                is_array($entry)
+                && is_string($expectedVersionedFile)
+                && isset($entry['file'])
+                && $entry['file'] === $expectedVersionedFile
+                && basename($uploadedPath) === $expectedVersionedFile
+                && is_int($size)
+                && is_int($mtime)
+                && $entry['size'] === $size
+                && $entry['mtime'] === $mtime
+            ) {
+                return [
+                    'file' => $uploadedPath,
+                    'fingerprint' => $entry['sha256'],
+                ];
+            }
+
+            if (!$allowMigration) {
+                $requiresExclusive = true;
+
+                return null;
+            }
+
+            $hash = @hash_file('sha256', $uploadedPath);
+            if (!is_string($hash) || !is_int($size) || $size <= 0 || !is_int($mtime) || $mtime < 0) {
+                return [
+                    'file' => $uploadedPath,
+                    'fingerprint' => (string) ((int) $mtime),
+                ];
+            }
+
+            $versionedFilename = self::getVersionedResourceFilename($resourceName, $hash);
+            $versionedPath = self::UPLOADS_DIR . '/' . $versionedFilename;
+            if (
+                $uploadedPath !== $versionedPath
+                && !self::publishLegacyResourceCopy($uploadedPath, $versionedPath, $hash)
+            ) {
+                // Keep serving the intact legacy source when staging or publishing
+                // the immutable copy is temporarily unavailable.
+                return [
+                    'file' => $uploadedPath,
+                    'fingerprint' => $hash,
+                ];
+            }
+
+            clearstatcache(true, $versionedPath);
+            $publishedSize = @filesize($versionedPath);
+            $publishedMtime = @filemtime($versionedPath);
+            if (
+                !is_int($publishedSize)
+                || $publishedSize <= 0
+                || !is_int($publishedMtime)
+                || @hash_file('sha256', $versionedPath) !== $hash
+            ) {
+                throw new \RuntimeException('Unable to verify the immutable branding asset.');
+            }
+
+            $manifest[$resourceName] = [
+                'sha256' => $hash,
+                'size' => $publishedSize,
+                'mtime' => $publishedMtime,
+                'file' => $versionedFilename,
+            ];
+
+            try {
+                self::writeResourceFingerprintManifest($manifest);
+            } catch (\Throwable $exception) {
+                error_log(sprintf(
+                    'UI Branding: unable to persist legacy resource fingerprint: %s',
+                    $exception->getMessage(),
+                ));
+            }
+
+            return [
+                'file' => $versionedPath,
+                'fingerprint' => $hash,
+            ];
+        }
+
+        $defaultPath = $resource['default'];
+        if (
+            is_file($defaultPath)
+            && is_readable($defaultPath)
+            && self::hasMinimumImageDimensions($resourceName, $defaultPath)
+        ) {
+            $version = defined('PLUGIN_MOD_VERSION') ? PLUGIN_MOD_VERSION : '0';
+
+            return [
+                'file' => $defaultPath,
+                'fingerprint' => hash(
+                    'sha256',
+                    'ui-branding-default:' . $version . ':' . basename($defaultPath),
+                ),
+            ];
+        }
+
+        return null;
+    }
+
+    /**
+     * Resolve an asset without creating a lock file or mutating persistent data.
+     * This keeps public assets available on installations whose data directory
+     * is readable but temporarily not writable. Legacy assets are hashed in place
+     * and migration is deferred until a later request can obtain LOCK_EX.
+     *
+     * @return array{file: string, fingerprint: string}|null
+     */
+    private static function getReadOnlyResourceSnapshot(string $resourceName): ?array
+    {
+        $manifestPath = is_file(self::RESOURCE_FINGERPRINTS_FILE)
+            ? self::RESOURCE_FINGERPRINTS_FILE
+            : self::RESOURCE_FINGERPRINTS_BACKUP_FILE;
+        $manifest = self::readResourceFingerprintManifest($manifestPath);
+        if ($manifest === [] && $manifestPath !== self::RESOURCE_FINGERPRINTS_BACKUP_FILE) {
+            $manifest = self::readResourceFingerprintManifest(self::RESOURCE_FINGERPRINTS_BACKUP_FILE);
+        }
+
+        $resource = self::getImageResources()[$resourceName];
+        $entry = $manifest[$resourceName] ?? null;
+
+        if (is_array($entry) && isset($entry['file'])) {
+            $publishedPath = self::UPLOADS_DIR . '/' . $entry['file'];
+            if (
+                is_file($publishedPath)
+                && is_readable($publishedPath)
+                && self::hasMinimumImageDimensions($resourceName, $publishedPath)
+            ) {
+                clearstatcache(true, $publishedPath);
+                $size = @filesize($publishedPath);
+                $mtime = @filemtime($publishedPath);
+                $isContentAddressed = $entry['file'] === self::getVersionedResourceFilename(
+                    $resourceName,
+                    $entry['sha256'],
+                );
+
+                if (
+                    $isContentAddressed
+                    && is_int($size)
+                    && is_int($mtime)
+                    && $entry['size'] === $size
+                    && $entry['mtime'] === $mtime
+                ) {
+                    return [
+                        'file' => $publishedPath,
+                        'fingerprint' => $entry['sha256'],
+                    ];
+                }
+
+                $actualHash = @hash_file('sha256', $publishedPath);
+                if (
+                    is_string($actualHash)
+                    && (!$isContentAddressed || hash_equals($entry['sha256'], $actualHash))
+                ) {
+                    return [
+                        'file' => $publishedPath,
+                        'fingerprint' => $actualHash,
+                    ];
+                }
+            }
+        }
+
+        $legacyPath = $resource['current'];
+        if (
+            is_file($legacyPath)
+            && is_readable($legacyPath)
+            && self::hasMinimumImageDimensions($resourceName, $legacyPath)
+        ) {
+            $legacyHash = @hash_file('sha256', $legacyPath);
+            if (is_string($legacyHash)) {
+                return [
+                    'file' => $legacyPath,
+                    'fingerprint' => $legacyHash,
+                ];
+            }
+        }
+
+        $defaultPath = $resource['default'];
+        if (
+            is_file($defaultPath)
+            && is_readable($defaultPath)
+            && self::hasMinimumImageDimensions($resourceName, $defaultPath)
+        ) {
+            $version = defined('PLUGIN_MOD_VERSION') ? PLUGIN_MOD_VERSION : '0';
+
+            return [
+                'file' => $defaultPath,
+                'fingerprint' => hash(
+                    'sha256',
+                    'ui-branding-default:' . $version . ':' . basename($defaultPath),
+                ),
+            ];
+        }
+
+        return null;
+    }
+
+    /**
+     * Return the selected file and its matching fingerprint from one manifest
+     * generation. The returned file is immutable once it is published.
+     *
+     * @return array{file: string, fingerprint: string}|null
+     */
+    public static function getResourceSnapshot(string $resourceName): ?array
+    {
+        if (!self::isValidResourceKey($resourceName)) {
+            return null;
+        }
+
+        if (array_key_exists($resourceName, self::$resourceSnapshotCache)) {
+            return self::$resourceSnapshotCache[$resourceName];
+        }
+
+        $requiresExclusive = false;
+        try {
+            $lock = self::acquireResourceFingerprintLock(LOCK_SH);
+        } catch (\RuntimeException) {
+            $snapshot = self::getReadOnlyResourceSnapshot($resourceName);
+            self::$resourceSnapshotCache[$resourceName] = $snapshot;
+
+            return $snapshot;
+        }
+
+        try {
+            if (
+                !is_file(self::RESOURCE_FINGERPRINTS_FILE)
+                && is_file(self::RESOURCE_FINGERPRINTS_BACKUP_FILE)
+            ) {
+                $requiresExclusive = true;
+            } else {
+                $manifest = self::readResourceFingerprintManifest();
+                $snapshot = self::buildResourceSnapshot(
+                    $resourceName,
+                    $manifest,
+                    false,
+                    $requiresExclusive,
+                );
+
+                if (!$requiresExclusive) {
+                    self::$resourceSnapshotCache[$resourceName] = $snapshot;
+
+                    return $snapshot;
+                }
+            }
+        } finally {
+            self::releaseResourceFingerprintLock($lock);
+        }
+
+        try {
+            $lock = self::acquireResourceFingerprintLock(LOCK_EX);
+        } catch (\RuntimeException) {
+            $snapshot = self::getReadOnlyResourceSnapshot($resourceName);
+            self::$resourceSnapshotCache[$resourceName] = $snapshot;
+
+            return $snapshot;
+        }
+
+        try {
+            self::recoverResourceFingerprintManifest();
+            $manifest = self::readResourceFingerprintManifest();
+            $requiresExclusive = false;
+            $snapshot = self::buildResourceSnapshot(
+                $resourceName,
+                $manifest,
+                true,
+                $requiresExclusive,
+            );
+
+            self::$resourceSnapshotCache[$resourceName] = $snapshot;
+
+            return $snapshot;
+        } finally {
+            self::releaseResourceFingerprintLock($lock);
+        }
+    }
+
+    /**
+     * Return the stable fingerprint associated with the selected resource file.
+     */
+    public static function getResourceFingerprint(string $resourceName): string
+    {
+        $snapshot = self::getResourceSnapshot($resourceName);
+
+        return $snapshot['fingerprint'] ?? '0';
+    }
+
+    /**
+     * Publish a staged upload under its SHA-256-derived filename without
+     * replacing an asset that may still be serving an in-flight response.
+     *
+     * @return array{sha256: string, size: int, mtime: int, file: string}
+     */
+    private static function publishStagedResource(
+        string $resourceName,
+        string $stagedPath,
+        string $sha256,
+    ): array {
+        $filename = self::getVersionedResourceFilename($resourceName, $sha256);
+        $destination = self::UPLOADS_DIR . '/' . $filename;
+
+        if (is_file($destination)) {
+            if (@hash_file('sha256', $destination) !== $sha256) {
+                throw new \RuntimeException('A content-addressed branding asset does not match its filename.');
+            }
+
+            @unlink($stagedPath);
+        } else {
+            if (!rename($stagedPath, $destination)) {
+                throw new \RuntimeException(sprintf('Unable to publish uploaded resource "%s".', $resourceName));
+            }
+
+            if (@hash_file('sha256', $destination) !== $sha256) {
+                throw new \RuntimeException(sprintf('Published resource "%s" failed its SHA-256 verification.', $resourceName));
+            }
+        }
+
+        clearstatcache(true, $destination);
+        $size = @filesize($destination);
+        $mtime = @filemtime($destination);
+        if (!is_int($size) || $size <= 0 || !is_int($mtime) || $mtime < 0) {
+            throw new \RuntimeException(sprintf('Unable to inspect published resource "%s".', $resourceName));
+        }
+
+        return [
+            'sha256' => $sha256,
+            'size' => $size,
+            'mtime' => $mtime,
+            'file' => $filename,
+        ];
     }
 
     /**
@@ -350,12 +1029,25 @@ final class BrandManager
      */
     private static function readConfigFile(): array
     {
+        if (self::$configCache !== null) {
+            return self::$configCache;
+        }
+
         if (!is_file(self::CONFIG_FILE)) {
             return self::DEFAULT_CONFIG;
         }
 
         $values = @parse_ini_file(self::CONFIG_FILE, false, INI_SCANNER_RAW);
-        return is_array($values) ? self::normalizeConfig($values) : self::DEFAULT_CONFIG;
+        if (!is_array($values)) {
+            return self::DEFAULT_CONFIG;
+        }
+
+        // INI_SCANNER_RAW keeps the backslashes added by writeConfigFile().
+        if (isset($values['title'])) {
+            $values['title'] = stripslashes((string) $values['title']);
+        }
+
+        return self::$configCache = self::normalizeConfig($values);
     }
 
     /**
@@ -387,6 +1079,9 @@ final class BrandManager
             if (file_put_contents($tempFile, $content, LOCK_EX) === false) {
                 throw new \RuntimeException('Unable to write plugin configuration.');
             }
+            if (!@chmod($tempFile, 0644)) {
+                throw new \RuntimeException('Unable to set plugin configuration permissions.');
+            }
 
             // Windows does not consistently allow rename() to overwrite an
             // existing file. Move the old config aside on the same filesystem.
@@ -404,6 +1099,7 @@ final class BrandManager
             if ($hadPreviousFile && is_file($backupFile)) {
                 @unlink($backupFile);
             }
+            self::resetCache();
         } finally {
             if (is_file($tempFile)) {
                 @unlink($tempFile);
@@ -545,7 +1241,6 @@ final class BrandManager
      */
     public function saveConfiguration(array $values, array $uploads = []): void
     {
-        $normalized = self::normalizeConfig(array_merge(self::readConfigFile(), $values));
         self::ensureDir(self::FILES_DIR);
         self::ensureDir(self::UPLOADS_DIR);
 
@@ -555,12 +1250,15 @@ final class BrandManager
         }
 
         $staged = [];
-        $backups = [];
-        $installed = [];
+        $stagedFingerprints = [];
+        $previousFingerprintManifest = [];
+        $fingerprintManifestUpdated = false;
         $rollbackFailed = false;
+        $lock = null;
+        $normalized = self::DEFAULT_CONFIG;
 
         try {
-            // Validate every upload before moving or replacing any existing file.
+            // Validate every upload before publishing any resource or changing settings.
             foreach ($uploads as $resourceName => $file) {
                 if (!is_string($resourceName) || !self::isValidResourceKey($resourceName)) {
                     throw new \InvalidArgumentException('Invalid branding resource.');
@@ -574,48 +1272,72 @@ final class BrandManager
                 $stagedPath = $stagingDir . '/' . $filename;
                 $file->move($stagingDir, $filename);
                 $staged[$resourceName] = $stagedPath;
+
+                $stagedSize = @filesize($stagedPath);
+                $stagedHash = @hash_file('sha256', $stagedPath);
+                if (!is_int($stagedSize) || $stagedSize <= 0 || !is_string($stagedHash)) {
+                    throw new \RuntimeException(sprintf('Unable to fingerprint uploaded resource "%s".', $resourceName));
+                }
+
+                $stagedFingerprints[$resourceName] = [
+                    'sha256' => $stagedHash,
+                ];
             }
 
-            // Replace files only after all uploads have passed validation/staging.
-            foreach ($staged as $resourceName => $stagedPath) {
-                $filename = self::RESOURCE_DEFINITIONS[$resourceName]['filename'];
-                $destination = self::UPLOADS_DIR . '/' . $filename;
+            // Serialize the complete publish/configuration transaction. The
+            // manifest is re-read only after this exclusive lock is acquired.
+            $lock = self::acquireResourceFingerprintLock(LOCK_EX);
+            self::recoverResourceFingerprintManifest();
+            $previousFingerprintManifest = self::readResourceFingerprintManifest();
+            $manifest = $previousFingerprintManifest;
 
-                if (is_file($destination)) {
-                    $backupPath = $stagingDir . '/backup-' . $filename;
-                    if (!rename($destination, $backupPath)) {
-                        throw new \RuntimeException(sprintf('Unable to back up existing resource "%s".', $resourceName));
-                    }
-                    $backups[$destination] = $backupPath;
-                }
+            // Read settings while holding the same lock so concurrent saves do
+            // not publish stale manifest snapshots or overwrite each other's values.
+            // The in-process cache may predate another worker's committed settings.
+            // Reload disk state while holding the transaction lock before merging.
+            self::$configCache = null;
+            $normalized = self::normalizeConfig(array_merge(self::readConfigFile(), $values));
 
-                if (!rename($stagedPath, $destination)) {
-                    throw new \RuntimeException(sprintf('Unable to install uploaded resource "%s".', $resourceName));
-                }
-                $installed[] = $destination;
+            foreach ($stagedFingerprints as $resourceName => $fingerprint) {
+                $manifest[$resourceName] = self::publishStagedResource(
+                    $resourceName,
+                    $staged[$resourceName],
+                    $fingerprint['sha256'],
+                );
+            }
+
+            if ($stagedFingerprints !== []) {
+                // This atomic manifest switch is the sole publication point:
+                // file path and SHA-256 become visible together.
+                self::writeResourceFingerprintManifest($manifest);
+                $fingerprintManifestUpdated = true;
             }
 
             self::writeConfigFile($normalized);
         } catch (\Throwable $exception) {
-            foreach (array_reverse($installed) as $destination) {
-                if (is_file($destination) && !@unlink($destination)) {
+            if ($fingerprintManifestUpdated) {
+                try {
+                    // New content-addressed files are intentionally retained:
+                    // a request may already have opened one before rollback.
+                    self::writeResourceFingerprintManifest($previousFingerprintManifest);
+                } catch (\Throwable $manifestException) {
                     $rollbackFailed = true;
-                    error_log(sprintf('UI Branding: unable to remove partially installed file "%s".', $destination));
-                }
-            }
-
-            foreach ($backups as $destination => $backupPath) {
-                if (is_file($backupPath) && !@rename($backupPath, $destination)) {
-                    $rollbackFailed = true;
-                    error_log(sprintf('UI Branding: unable to restore previous resource "%s".', $destination));
+                    error_log(sprintf(
+                        'UI Branding: unable to restore resource fingerprint metadata: %s',
+                        $manifestException->getMessage(),
+                    ));
                 }
             }
 
             throw $exception;
         } finally {
+            if (is_resource($lock)) {
+                self::releaseResourceFingerprintLock($lock);
+            }
+
+            self::resetCache();
             if (is_dir($stagingDir)) {
                 if ($rollbackFailed) {
-                    // Keep failed rollback backups available for manual recovery.
                     error_log(sprintf('UI Branding: transaction recovery files were left in "%s".', $stagingDir));
                 } else {
                     Toolbox::deleteDir($stagingDir);
@@ -628,9 +1350,6 @@ final class BrandManager
         $CFG_GLPI['app_name'] = $title !== '' ? $title : 'GLPI';
     }
 
-    /**
-     * Validate the uploaded file's extension, content, size and dimensions.
-     */
     private static function validateUploadedResource(string $resourceName, UploadedFile $file): void
     {
         if (!$file->isValid()) {

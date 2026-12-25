@@ -1,6 +1,6 @@
 # UI Branding — Testing Guide
 
-This document describes the checks for UI Branding 12.0.5 on GLPI 12.0.x. Run installation, upgrade and visual checks on a disposable or staging instance before deploying to production.
+This document describes the checks for UI Branding 12.0.7 on GLPI 12.0.x. Run installation, upgrade and visual checks on a disposable or staging instance before deploying to production.
 
 ## 1. Test environment
 
@@ -55,6 +55,12 @@ Before testing an update, back up the database and `GLPI_PLUGIN_DOC_DIR/mod/`. R
 - [ ] Confirm the saved background preview appears when the page opens; select a valid JPG/JPEG background and verify its canvas preview before saving.
 - [ ] Confirm the saved favicon preview appears; select a valid ICO and verify its canvas preview or safe filename fallback, then verify the browser tab/favicon after saving.
 - [ ] Replace each saved background, favicon, standard logo and theme logo; confirm the preview URL's `v` fingerprint changes and the new image is loaded despite the one-year immutable cache.
+- [ ] Confirm uploaded resources use SHA-256-derived immutable filenames and the manifest stores the matching filename, hash, size and modification time in one entry.
+- [ ] Replace a resource while an earlier response is still using it; confirm the old immutable file remains available and the new manifest entry selects the new file and hash together.
+- [ ] Confirm a lazy legacy-fingerprint request waits for an upload transaction, rereads the manifest after obtaining the lock, and cannot overwrite a newer upload entry.
+- [ ] When the plugin data directory is readable but not writable and no lock file exists, confirm existing branding assets remain available and no migration or manifest write is attempted.
+- [ ] Interrupt a legacy copy or leave a partial content-addressed destination; confirm the next migration replaces it only after verifying the complete SHA-256 copy and leaves no temporary files.
+- [ ] Cache settings, externally update `settings.ini`, then save only one option; confirm the omitted settings retain the latest values from disk.
 - [ ] Confirm selecting a supported image displays a canvas preview, clearing the selection restores the saved image, and unsupported formats use literal filename text. Confirm no upload-derived value is assigned to a DOM URL attribute.
 
 ## 4. Upload validation and failure handling
@@ -66,7 +72,8 @@ Perform these checks with disposable test files:
 - [ ] Reject a non-JPEG file in the background field.
 - [ ] Reject a background below 1920×1080.
 - [ ] Reject a malformed ICO or one without a valid embedded image.
-- [ ] Reject an upload exceeding the resource's maximum size.
+- [ ] Accept an optimized 4K JPEG background at or below 5 MiB.
+- [ ] Reject a background JPEG larger than 5 MiB, a logo PNG larger than 1 MiB and a favicon larger than 512 KiB.
 - [ ] Submit multiple uploads where one is invalid and confirm no previously installed resource is partially replaced.
 - [ ] Cause a save failure in a controlled test environment, where practical, and confirm that previous files/settings remain recoverable.
 - [ ] Confirm errors are logged and the configuration page remains usable.
