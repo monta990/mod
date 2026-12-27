@@ -26,6 +26,7 @@ final class BrandManager
     private const RESOURCE_FINGERPRINTS_FILE = self::FILES_DIR . '/resource-fingerprints.json';
     private const RESOURCE_FINGERPRINTS_LOCK_FILE = self::FILES_DIR . '/resource-fingerprints.lock';
     private const RESOURCE_FINGERPRINTS_BACKUP_FILE = self::FILES_DIR . '/resource-fingerprints.json.backup';
+    private const RESOURCE_FINGERPRINTS_PREVIOUS_FILE = self::FILES_DIR . '/resource-fingerprints.json.previous';
     private const LEGACY_UPLOAD_MIGRATION_MARKER = self::FILES_DIR . '/.legacy-upload-names-migrated';
     private const LEGACY_UPLOAD_FILENAMES = [
         'favicon.ico'                => 'sample-icon.ico',
@@ -316,6 +317,26 @@ final class BrandManager
         if (is_file(self::RESOURCE_FINGERPRINTS_FILE) && is_file(self::RESOURCE_FINGERPRINTS_BACKUP_FILE)) {
             @unlink(self::RESOURCE_FINGERPRINTS_BACKUP_FILE);
         }
+
+        // Preserve a last-known-good selector separately from the transient Windows rename backup.
+        $contents = @file_get_contents(self::RESOURCE_FINGERPRINTS_FILE);
+        $decoded = is_string($contents) ? json_decode($contents, true) : null;
+        if (is_array($decoded) && self::readResourceFingerprintManifest() !== []) {
+            $checkpoint = @tempnam(self::FILES_DIR, '.fingerprints-previous-');
+            if ($checkpoint !== false) {
+                try {
+                    if (@file_put_contents($checkpoint, $contents, LOCK_EX) !== false
+                        && @chmod($checkpoint, 0644)
+                        && @rename($checkpoint, self::RESOURCE_FINGERPRINTS_PREVIOUS_FILE)) {
+                        $checkpoint = '';
+                    }
+                } finally {
+                    if ($checkpoint !== '' && is_file($checkpoint)) {
+                        @unlink($checkpoint);
+                    }
+                }
+            }
+        }
     }
 
     /**
@@ -500,7 +521,8 @@ final class BrandManager
         }
 
         if (
-            is_file($resource['current'])
+            (!is_array($entry) || !isset($entry['file']))
+            && is_file($resource['current'])
             && is_readable($resource['current'])
             && self::hasMinimumImageDimensions($resourceName, $resource['current'])
         ) {
@@ -521,10 +543,24 @@ final class BrandManager
         string $expectedHash,
     ): bool {
         $uploadsDirectory = dirname($versionedPath);
+        $canonicalUploadsDirectory = realpath($uploadsDirectory);
+        if (!is_string($canonicalUploadsDirectory)) {
+            return false;
+        }
+
+        // The caller holds LOCK_EX, so migration staging files here are orphaned.
+        foreach (glob($uploadsDirectory . '/.resource-migration-*') ?: [] as $orphan) {
+            if (is_file($orphan) || is_link($orphan)) {
+                @unlink($orphan);
+            }
+        }
+
         $temporaryPath = @tempnam($uploadsDirectory, '.resource-migration-');
+        $temporaryDirectory = is_string($temporaryPath) ? realpath(dirname($temporaryPath)) : false;
         if (
             $temporaryPath === false
-            || dirname($temporaryPath) !== $uploadsDirectory
+            || !is_string($temporaryDirectory)
+            || $temporaryDirectory !== $canonicalUploadsDirectory
         ) {
             if (is_string($temporaryPath) && is_file($temporaryPath)) {
                 @unlink($temporaryPath);
@@ -724,8 +760,11 @@ final class BrandManager
             ? self::RESOURCE_FINGERPRINTS_FILE
             : self::RESOURCE_FINGERPRINTS_BACKUP_FILE;
         $manifest = self::readResourceFingerprintManifest($manifestPath);
-        if ($manifest === [] && $manifestPath !== self::RESOURCE_FINGERPRINTS_BACKUP_FILE) {
+        if ($manifest === []) {
             $manifest = self::readResourceFingerprintManifest(self::RESOURCE_FINGERPRINTS_BACKUP_FILE);
+        }
+        if ($manifest === []) {
+            $manifest = self::readResourceFingerprintManifest(self::RESOURCE_FINGERPRINTS_PREVIOUS_FILE);
         }
 
         $resource = self::getImageResources()[$resourceName];
@@ -774,7 +813,8 @@ final class BrandManager
 
         $legacyPath = $resource['current'];
         if (
-            is_file($legacyPath)
+            (!is_array($entry) || !isset($entry['file']))
+            && is_file($legacyPath)
             && is_readable($legacyPath)
             && self::hasMinimumImageDimensions($resourceName, $legacyPath)
         ) {

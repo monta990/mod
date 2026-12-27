@@ -290,6 +290,21 @@ try {
     if ($leftoverMigrationFiles !== []) {
         throw new RuntimeException('A legacy migration left temporary files behind.');
     }
+
+    // tempnam through a symlink must resolve to the canonical upload directory.
+    if (function_exists('symlink')) {
+        $canonical = $testRoot . '/canonical-uploads';
+        $alias = $testRoot . '/uploads-alias';
+        if (mkdir($canonical, 0755) && @symlink($canonical, $alias)) {
+            $temporary = tempnam($alias, '.resource-migration-');
+            if ($temporary === false || realpath(dirname($temporary)) !== realpath($canonical)) {
+                throw new RuntimeException('Symlinked upload path was not canonicalized.');
+            }
+            @unlink($temporary);
+            @unlink($alias);
+            @rmdir($canonical);
+        }
+    }
 } finally {
     if (is_dir($testRoot)) {
         Toolbox::deleteDir($testRoot);
