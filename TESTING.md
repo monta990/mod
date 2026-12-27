@@ -59,7 +59,10 @@ Before testing an update, back up the database and `GLPI_PLUGIN_DOC_DIR/mod/`. R
 - [ ] Replace a resource while an earlier response is still using it; confirm the old immutable file remains available and the new manifest entry selects the new file and hash together.
 - [ ] Confirm a lazy legacy-fingerprint request waits for an upload transaction, rereads the manifest after obtaining the lock, and cannot overwrite a newer upload entry.
 - [ ] When the plugin data directory is readable but not writable and no lock file exists, confirm existing branding assets remain available and no migration or manifest write is attempted.
-- [ ] Interrupt a legacy copy or leave a partial content-addressed destination; confirm the next migration replaces it only after verifying the complete SHA-256 copy and leaves no temporary files.
+- [ ] Interrupt a legacy copy or leave a partial content-addressed destination; confirm the next migration verifies SHA-256, removes orphaned `.resource-migration-*` files under LOCK_EX and leaves no temporary files.
+- [ ] Configure `uploads/` as a symlink; confirm lazy migration accepts a canonical temporary path in the same target directory.
+- [ ] Temporarily make a manifest-selected immutable image unavailable while the retained legacy predecessor remains readable; confirm lookups do not rewrite the selector. Restore it and verify it becomes active again.
+- [ ] Remove or corrupt the active manifest and transient backup; confirm the last-known-good selector is recovered.
 - [ ] Cache settings, externally update `settings.ini`, then save only one option; confirm the omitted settings retain the latest values from disk.
 - [ ] Confirm selecting a supported image displays a canvas preview, clearing the selection restores the saved image, and unsupported formats use literal filename text. Confirm no upload-derived value is assigned to a DOM URL attribute.
 
@@ -139,9 +142,9 @@ php tests/validate-release.php
 
 bash scripts/package.sh dist
 bash scripts/package.sh dist-repeat
-sha256sum dist/mod-12.0.5.zip dist-repeat/mod-12.0.5.zip
-cmp --silent dist/mod-12.0.5.zip dist-repeat/mod-12.0.5.zip
-unzip -l dist/mod-12.0.5.zip
+sha256sum dist/mod-12.0.7.zip dist-repeat/mod-12.0.7.zip
+cmp --silent dist/mod-12.0.7.zip dist-repeat/mod-12.0.7.zip
+unzip -l dist/mod-12.0.7.zip
 ```
 
 The package check must confirm:
@@ -176,8 +179,8 @@ Do not merge or publish solely because the ZIP builds. Before accepting a releas
 - [ ] Test installation and update on a GLPI 12.0.x staging instance.
 - [ ] Complete the functional, visual, upload, permission and upgrade checks above.
 - [ ] Confirm all required CI and Security Analysis jobs pass on the candidate commit.
-- [ ] Inspect the final `mod-12.0.5.zip` and test that exact archive.
-- [ ] Confirm the plugin version remains `12.0.5` and compatibility remains GLPI 12.0.x.
+- [ ] Inspect the final `mod-12.0.7.zip` and test that exact archive.
+- [ ] Confirm the plugin version remains `12.0.7` and compatibility remains GLPI 12.0.x.
 - [ ] Review all open and newly added pull-request findings.
 
 This guide is a test checklist, not a claim that every manual test has been executed.

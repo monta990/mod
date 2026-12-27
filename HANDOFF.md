@@ -32,7 +32,7 @@
 ## Architecture and compatibility
 
 - GitHub release lookup uses GLPI's native `Glpi\\Toolbox\\HttpClient`, honoring GLPI proxy/TLS settings with a 10-second request timeout.
-- Settings remain in `GLPI_PLUGIN_DOC_DIR/mod/settings.ini`; uploaded assets are kept under `uploads/` using SHA-256-derived immutable filenames. The `resource-fingerprints.json` manifest atomically selects the active file and stores its hash, size and modification time. The adjacent lock serializes readers, lazy migrations and upload transactions; a backup file allows recovery if a Windows-safe manifest replacement is interrupted. Older fixed-name uploads are copied to immutable names the first time they are requested.
+- Settings remain in `GLPI_PLUGIN_DOC_DIR/mod/settings.ini`; uploaded assets are kept under `uploads/` using SHA-256-derived immutable filenames. The `resource-fingerprints.json` manifest atomically selects the active file and stores its hash, size and modification time. The adjacent lock serializes readers, lazy migrations and upload transactions; a transient backup recovers interrupted Windows-safe replacement, while a separate last-known-good checkpoint supports recovery after an invalid or missing selector. Older fixed-name uploads are copied to immutable names the first time they are requested.
 - Public branding assets continue to be served by the existing allowlisted GLPI Controllers.
 - GitHub release lookup continues to use the public `releases/latest` endpoint.
 - Server-side MIME, file-structure, dimension and size validation remains authoritative. Upload caps are 5 MiB for the background JPEG, 1 MiB per PNG logo and 512 KiB for the ICO favicon.
