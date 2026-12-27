@@ -314,26 +314,21 @@ final class BrandManager
             return;
         }
 
-        if (is_file(self::RESOURCE_FINGERPRINTS_FILE) && is_file(self::RESOURCE_FINGERPRINTS_BACKUP_FILE)) {
-            @unlink(self::RESOURCE_FINGERPRINTS_BACKUP_FILE);
-        }
-
-        // Preserve a last-known-good selector separately from the transient Windows rename backup.
-        $contents = @file_get_contents(self::RESOURCE_FINGERPRINTS_FILE);
-        $decoded = is_string($contents) ? json_decode($contents, true) : null;
-        if (is_array($decoded) && self::readResourceFingerprintManifest() !== []) {
-            $checkpoint = @tempnam(self::FILES_DIR, '.fingerprints-previous-');
-            if ($checkpoint !== false) {
-                try {
-                    if (@file_put_contents($checkpoint, $contents, LOCK_EX) !== false
-                        && @chmod($checkpoint, 0644)
-                        && @rename($checkpoint, self::RESOURCE_FINGERPRINTS_PREVIOUS_FILE)) {
-                        $checkpoint = '';
+        // Promote a validated last-known-good copy only when the active selector is
+        // missing or malformed. Never replace a valid committed selector here.
+        if (self::readResourceFingerprintManifest() === []) {
+            foreach ([
+                self::RESOURCE_FINGERPRINTS_BACKUP_FILE,
+                self::RESOURCE_FINGERPRINTS_PREVIOUS_FILE,
+            ] as $recoveryPath) {
+                if (self::readResourceFingerprintManifest($recoveryPath) !== []) {
+                    if (!@copy($recoveryPath, self::RESOURCE_FINGERPRINTS_FILE)) {
+                        throw new \RuntimeException('Unable to restore the last-known-good resource fingerprint manifest.');
                     }
-                } finally {
-                    if ($checkpoint !== '' && is_file($checkpoint)) {
-                        @unlink($checkpoint);
+                    if (!@chmod(self::RESOURCE_FINGERPRINTS_FILE, 0644)) {
+                        throw new \RuntimeException('Unable to set recovered resource manifest permissions.');
                     }
+                    return;
                 }
             }
         }
