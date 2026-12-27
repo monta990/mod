@@ -8,6 +8,32 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [12.1.0] — 2026-12-27
+
+### Breaking changes
+
+- **Preference reset** — upgrading to 12.1.0 resets the Page Title and all branding feature toggles to their defaults. Administrators must configure those settings again after updating.
+- **Retire settings.ini** — values from the former INI file are deliberately not imported. After the SQL defaults and one-time reset marker are committed, the old `GLPI_PLUGIN_DOC_DIR/mod/settings.ini` file is deleted. The plugin no longer creates, reads or writes settings.ini.
+- **Remove modifiers.ini** — built-in defaults now live in the SQL storage component; no INI defaults file is shipped or read. Legacy JSON selector manifests are also retired and never imported or used for recovery.
+
+### Added
+
+- **SQL-backed configuration** — store active preferences in GLPI's native `glpi_configs` table under the isolated `mod` context.
+- **SQL resource catalog** — add `glpi_plugin_mod_resources` for active filenames, SHA-256 hashes, file sizes and modification times.
+- **One-time reset marker** — record the 12.1.0 preference reset separately from the plugin schema version so plugin reactivation and later updates never erase new settings.
+- **Database regression coverage** — exercise the breaking reset, selector clearing, reactivation idempotency, transactional preference writes and SQL metadata validation against MariaDB in CI.
+- **README identity** — add the generated `logo.png`, badges and a refreshed project/installation guide.
+
+### Changed
+
+- **Fresh selector state** — do not import or recover legacy JSON selectors. The SQL resource catalog starts empty; existing uploaded bytes remain on disk but must be uploaded again to become selected.
+- **GLPI compatibility** — support GLPI 12.x only, while keeping PHP 8.3 or newer.
+
+### Removed
+
+- Runtime dependency on `settings.ini` and `modifiers.ini`.
+- The former settings-INI import marker and import routine.
+
 ## [12.0.7] — 2026-12-27
 
 ### Fixed

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use GlpiPlugin\Mod\BrandManager;
+use GlpiPlugin\Mod\ConfigurationStorage;
 
 if (!class_exists(Plugin::class, false)) {
     class Plugin
@@ -48,10 +49,12 @@ $lockPath = $testRoot . '/mod/resource-fingerprints.lock';
 
 define('GLPI_ROOT', true);
 define('GLPI_PLUGIN_DOC_DIR', $testRoot);
-define('PLUGIN_MOD_VERSION', '12.0.7');
+define('PLUGIN_MOD_VERSION', '12.1.0');
 
 require __DIR__ . '/fixtures/UploadedFile.php';
-require dirname(__DIR__) . '/src/BrandManager.php';
+require_once __DIR__ . '/fixtures/GlpiTestEnvironment.php';
+
+plugin_mod_install();
 
 $makeChunk = static function (string $type, string $data): string {
     $payload = $type . $data;
@@ -94,15 +97,13 @@ try {
     $resultPath = $testRoot . '/worker-fingerprint';
     $pluginRoot = dirname(__DIR__);
     $childCode = sprintf(
-        'define("GLPI_ROOT", true); define("GLPI_PLUGIN_DOC_DIR", %s); define("PLUGIN_MOD_VERSION", "12.0.7"); '
-        . 'class Plugin { public static function getPhpDir(string $name): string { return %s; } } '
-        . 'require %s; require %s; file_put_contents(%s, "started"); '
+        'putenv("UIBRANDING_TEST_WORKER=1"); '
+        . 'define("GLPI_ROOT", true); define("GLPI_PLUGIN_DOC_DIR", %s); define("PLUGIN_MOD_VERSION", "12.1.0"); '
+        . 'require %s; file_put_contents(%s, "started"); '
         . '$fingerprint = \\GlpiPlugin\\Mod\\BrandManager::getResourceFingerprint("logo_m"); '
         . 'file_put_contents(%s, $fingerprint);',
         var_export($testRoot, true),
-        var_export($pluginRoot, true),
-        var_export(__DIR__ . '/fixtures/UploadedFile.php', true),
-        var_export($pluginRoot . '/src/BrandManager.php', true),
+        var_export(__DIR__ . '/fixtures/GlpiTestEnvironment.php', true),
         var_export($startedPath, true),
         var_export($resultPath, true),
     );
@@ -171,7 +172,7 @@ try {
     $process = null;
 
     $workerFingerprint = is_file($resultPath) ? trim((string) file_get_contents($resultPath)) : '';
-    $manifest = json_decode((string) file_get_contents($manifestPath), true);
+    $manifest = ConfigurationStorage::loadResourceManifest();
     if (
         $exitCode !== 0
         || $workerFingerprint !== $newHash

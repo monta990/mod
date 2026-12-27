@@ -182,11 +182,25 @@ jobs:
       - name: PHPStan with GLPI extensions
         working-directory: glpi
         run: |
+          set +e
           vendor/bin/phpstan analyse \
             --configuration=phpstan-mod.neon \
             --no-progress \
             --error-format=github \
             --memory-limit=1G
+          phpstan_status=$?
+          set -e
+
+          if [[ "$phpstan_status" -ne 0 ]]; then
+            echo "PHPStan detailed diagnostics:"
+            vendor/bin/phpstan analyse \
+              --configuration=phpstan-mod.neon \
+              --no-progress \
+              --error-format=table \
+              --memory-limit=1G || true
+          fi
+
+          exit "$phpstan_status"
 
       - name: Psalm security and taint analysis
         working-directory: glpi

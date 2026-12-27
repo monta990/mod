@@ -1,25 +1,25 @@
 # UI Branding — Testing Guide
 
-This document describes the checks for UI Branding 12.0.7 on GLPI 12.0.x. Run installation, upgrade and visual checks on a disposable or staging instance before deploying to production.
+This document describes the checks for UI Branding 12.1.0 on GLPI 12.x. Run installation, upgrade and visual checks on a disposable or staging instance before deploying to production.
 
 ## 1. Test environment
 
 Required target platform:
 
-- GLPI 12.0.x.
+- GLPI 12.x.
 - PHP 8.3 or newer.
 - A web server/PHP configuration supported by the tested GLPI installation.
 - An administrator account with GLPI's configuration update permission.
 
 The required stable CI matrix is PHP 8.3, 8.4, 8.5 and 8.6. PHP 8.6 is part of the stable, blocking CI matrix. The PHP 8.6 job installs stable packages from packages.sury.org on Ubuntu 24.04; it does not use the pinned setup-php action's `8.6` selector, which currently resolves to a nightly build.
 
-Before testing an update, back up the database and `GLPI_PLUGIN_DOC_DIR/mod/`. Record the active page title, enabled branding options, and the names of existing files under `uploads/`.
+Before testing an update, back up the database and `GLPI_PLUGIN_DOC_DIR/mod/`. Record the active page title, enabled branding options, and the names of existing files under `uploads/`. The 12.1.0 upgrade intentionally resets preference values; do not expect them to be migrated.
 
 ## 2. Installation and access
 
 - [ ] Extract the ZIP and confirm it contains exactly one top-level directory: `mod/`.
 - [ ] Install and enable UI Branding through **Setup → Plugins**.
-- [ ] Confirm GLPI reports the plugin as compatible on GLPI 12.0.x.
+- [ ] Confirm GLPI reports the plugin as compatible on the target GLPI 12.x minor release.
 - [ ] Open the configuration page as a user with configuration update permission.
 - [ ] Open the configuration page as a user without that permission and confirm access is denied.
 - [ ] Confirm the page renders without PHP/Twig errors and the installed version is shown.
@@ -57,13 +57,8 @@ Before testing an update, back up the database and `GLPI_PLUGIN_DOC_DIR/mod/`. R
 - [ ] Replace each saved background, favicon, standard logo and theme logo; confirm the preview URL's `v` fingerprint changes and the new image is loaded despite the one-year immutable cache.
 - [ ] Confirm uploaded resources use SHA-256-derived immutable filenames and the manifest stores the matching filename, hash, size and modification time in one entry.
 - [ ] Replace a resource while an earlier response is still using it; confirm the old immutable file remains available and the new manifest entry selects the new file and hash together.
-- [ ] Confirm a lazy legacy-fingerprint request waits for an upload transaction, rereads the manifest after obtaining the lock, and cannot overwrite a newer upload entry.
 - [ ] When the plugin data directory is readable but not writable and no lock file exists, confirm existing branding assets remain available and no migration or manifest write is attempted.
-- [ ] Interrupt a legacy copy or leave a partial content-addressed destination; confirm the next migration verifies SHA-256, removes orphaned `.resource-migration-*` files under LOCK_EX and leaves no temporary files.
-- [ ] Configure `uploads/` as a symlink; confirm lazy migration accepts a canonical temporary path in the same target directory.
-- [ ] Temporarily make a manifest-selected immutable image unavailable while the retained legacy predecessor remains readable; confirm lookups do not rewrite the selector. Restore it and verify it becomes active again.
-- [ ] Remove or corrupt the active manifest and transient backup; confirm the last-known-good selector is recovered.
-- [ ] Cache settings, externally update `settings.ini`, then save only one option; confirm the omitted settings retain the latest values from disk.
+- [ ] Cache settings, update the `mod` context from a second PHP worker, then save only one option; confirm the omitted settings retain the latest values from SQL.
 - [ ] Confirm selecting a supported image displays a canvas preview, clearing the selection restores the saved image, and unsupported formats use literal filename text. Confirm no upload-derived value is assigned to a DOM URL attribute.
 
 ## 4. Upload validation and failure handling
@@ -78,26 +73,30 @@ Perform these checks with disposable test files:
 - [ ] Accept an optimized 4K JPEG background at or below 5 MiB.
 - [ ] Reject a background JPEG larger than 5 MiB, a logo PNG larger than 1 MiB and a favicon larger than 512 KiB.
 - [ ] Submit multiple uploads where one is invalid and confirm no previously installed resource is partially replaced.
-- [ ] Cause a save failure in a controlled test environment, where practical, and confirm that previous files/settings remain recoverable.
+- [ ] Cause a settings save to fail after at least one key has been written and confirm every preference change is rolled back.
 - [ ] Confirm errors are logged and the configuration page remains usable.
 
 A file below a minimum may also be placed in the persistent upload directory to verify legacy fallback behavior: it must remain on disk, while the bundled default is served.
 
 ## 5. Upgrade and data preservation
 
-Use a test copy of a previous installation that contains `settings.ini`, old administrator uploads and unrelated files.
+Use a disposable test copy of a previous 12.0.x installation containing `settings.ini`, all three legacy JSON selector files, old administrator uploads, pre-existing SQL preferences and unrelated files.
 
 - [ ] Update the plugin without uninstalling it.
-- [ ] Confirm `settings.ini` is byte-for-byte unchanged by the install/update hook.
-- [ ] Confirm previous upload files are copied to their current neutral filenames.
-- [ ] Confirm the original filenames remain in place.
-- [ ] Confirm already-existing current-name uploads are not overwritten.
+- [ ] Confirm all UI Branding preferences are reset to the built-in defaults.
+- [ ] Confirm `settings.ini` values are not imported into `glpi_configs`.
+- [ ] Confirm the obsolete `settings.ini` file is deleted after the SQL reset marker is committed.
+- [ ] Confirm the `settings_reset_version` marker is set to `12.1.0-clean-start`
+- [ ] Confirm the former `settings_migrated` and `resource_manifest_migrated` markers are removed.
+- [ ] Confirm `glpi_plugin_mod_resources` exists and contains no selectors after the 12.1.0 reset, even when legacy JSON files contain valid entries.
+- [ ] Confirm active, backup and previous JSON manifests are never read or imported and are removed when filesystem permissions allow.
+- [ ] Confirm previous upload filenames and unversioned current filenames are not copied, discovered or selected automatically; their original bytes remain on disk.
 - [ ] Confirm unrelated files and old grey-logo files remain untouched.
-- [ ] Run the install/update hook a second time and confirm the migration is idempotent.
-- [ ] Confirm the migration marker is created only after successful copying.
-- [ ] Confirm branding settings and served images remain correct after the update.
+- [ ] Re-enter a custom Page Title and enable selected branding options, then run the plugin activation/update hook again; confirm the 12.1.0 reset does not erase the new preferences.
+- [ ] Confirm bundled defaults are selected after the update and the administrator must upload again any custom image they want to use.
+- [ ] Confirm `modifiers.ini` is absent from the source and installation package; PHP defaults are used on a clean installation.
 
-The automated regression test covers the preservation and repeated-update cases in a temporary directory.
+The automated regression suite runs against MariaDB in CI. It verifies the one-time breaking reset, transactional settings writes, SQL selector clearing, JSON non-import, reactivation idempotency, SQL resource-selector round-trips, rejection of unsafe metadata and preservation-without-auto-selection of old upload files.
 
 ## 6. HTTP, caching and version-check behavior
 
@@ -131,6 +130,11 @@ php -l tests/validate-release.php
 php -l tests/test-upgrade-preservation.php
 
 php tests/test-upgrade-preservation.php
+php tests/test-sql-storage.php
+php tests/test-title-roundtrip.php
+php tests/test-resource-fingerprint.php
+php tests/test-resource-fingerprint-concurrency.php
+php tests/test-upload-size-limits.php
 php tests/test-github-version-checker.php
 php tests/test-branding-route.php
 
@@ -142,9 +146,9 @@ php tests/validate-release.php
 
 bash scripts/package.sh dist
 bash scripts/package.sh dist-repeat
-sha256sum dist/mod-12.0.7.zip dist-repeat/mod-12.0.7.zip
-cmp --silent dist/mod-12.0.7.zip dist-repeat/mod-12.0.7.zip
-unzip -l dist/mod-12.0.7.zip
+sha256sum dist/mod-12.1.0.zip dist-repeat/mod-12.1.0.zip
+cmp --silent dist/mod-12.1.0.zip dist-repeat/mod-12.1.0.zip
+unzip -l dist/mod-12.1.0.zip
 ```
 
 The package check must confirm:
@@ -158,10 +162,12 @@ The package check must confirm:
 
 ## 8. CI and security analysis
 
+The SQL regression tests require a disposable MariaDB/MySQL database. In a local environment, set `UIBRANDING_TEST_DSN`, `UIBRANDING_TEST_DB_USER` and `UIBRANDING_TEST_DB_PASSWORD` before running the database-backed scripts. GitHub Actions provisions MariaDB 11.4 for the full PHP matrix.
+
 The GitHub Actions workflows provide additional automated checks:
 
 - PHP syntax checks and release metadata/layout validation.
-- Upgrade-preservation regression test.
+- Breaking-upgrade and upload-preservation regression tests.
 - Gettext catalog validation and release ZIP build; the final `mod-<version>.zip` and its SHA-256 checksum are uploaded as direct files (`archive: false`), so downloading the installer does not add a second ZIP wrapper.
 - Stable PHP 8.3, 8.4, 8.5 and 8.6 CI.
 - GLPI-aware parallel PHP lint with deprecated-syntax detection.
@@ -176,11 +182,11 @@ Review the results for the exact commit being evaluated; a successful run on an 
 
 Do not merge or publish solely because the ZIP builds. Before accepting a release candidate:
 
-- [ ] Test installation and update on a GLPI 12.0.x staging instance.
+- [ ] Test installation and update on GLPI 12.0.x and GLPI 12.1.x staging instances.
 - [ ] Complete the functional, visual, upload, permission and upgrade checks above.
 - [ ] Confirm all required CI and Security Analysis jobs pass on the candidate commit.
-- [ ] Inspect the final `mod-12.0.7.zip` and test that exact archive.
-- [ ] Confirm the plugin version remains `12.0.7` and compatibility remains GLPI 12.0.x.
+- [ ] Inspect the final `mod-12.1.0.zip` and test that exact archive.
+- [ ] Confirm the plugin version is `12.1.0` and compatibility is restricted to GLPI 12.x.
 - [ ] Review all open and newly added pull-request findings.
 
 This guide is a test checklist, not a claim that every manual test has been executed.

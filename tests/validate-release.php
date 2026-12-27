@@ -30,6 +30,10 @@ $securityWorkflow = $read('.github/workflows/security.yml');
 $packageScript = $read('scripts/package.sh');
 $releasePolicy = $read('RELEASE.md');
 $brandManager = $read('src/BrandManager.php');
+$hook = $read('hook.php');
+$configurationStorage = $read('src/ConfigurationStorage.php');
+$readme = $read('README.md');
+$changelog = $read('CHANGELOG.md');
 
 $versionMatch = [];
 $version = preg_match('/<version>([^<]+)<\/version>/', $xml, $versionMatch) === 1
@@ -51,11 +55,11 @@ $expect(
 );
 $expect(
     preg_match("/const PLUGIN_MOD_MIN_GLPI_VERSION = '12\\.0\\.0';/", $setup) === 1
-    && preg_match("/const PLUGIN_MOD_MAX_GLPI_VERSION = '12\\.1\\.0';/", $setup) === 1
-    && preg_match('/<glpi>12\.0<\/glpi>/', $xml) === 1
-    && preg_match('/<php>8\.3<\/php>/', $xml) === 1
-    && str_contains($xml, '<compatibility>~12.0.0</compatibility>'),
-    'Plugin metadata must restrict compatibility to GLPI 12.0.x and PHP 8.3+.',
+    && preg_match("/const PLUGIN_MOD_MAX_GLPI_VERSION = '13\\.0\\.0';/", $setup) === 1
+    && preg_match('/<glpi>12\\.0<\\/glpi>/', $xml) === 1
+    && preg_match('/<php>8\\.3<\\/php>/', $xml) === 1
+    && str_contains($xml, '<compatibility>^12.0.0</compatibility>'),
+    'Plugin metadata must restrict compatibility to GLPI 12.x and PHP 8.3+.',
 );
 $expect(
     preg_match('/^\s*- "\*"\s*$/m', $securityWorkflow) === 1
@@ -116,6 +120,42 @@ $expect(!is_dir($root . '/front'), 'The modern GLPI 12 plugin must not add legac
 $expect(!is_dir($root . '/ajax'), 'The modern GLPI 12 plugin must not add legacy ajax/ entry points.');
 $expect(!is_dir($root . '/vendor'), 'The plugin must not ship a private vendor directory.');
 $expect(!is_file($root . '/composer.json') && !is_file($root . '/composer.lock'), 'Composer files are not part of this plugin package.');
+
+$expect(
+    str_contains($brandManager, 'ConfigurationStorage::load(')
+    && str_contains($brandManager, 'ConfigurationStorage::saveResourceManifest(')
+    && str_contains($configurationStorage, 'resetSettingsForBreakingRelease')
+    && str_contains($configurationStorage, 'SETTINGS_RESET_VERSION_KEY')
+    && str_contains($configurationStorage, 'DEFAULT_SETTINGS')
+    && !str_contains($configurationStorage, 'migrateLegacyIni')
+    && !str_contains($configurationStorage, 'parse_ini_file')
+    && !str_contains($brandManager, 'parse_ini_file')
+    && !str_contains($brandManager, 'modifiers.ini')
+    && !str_contains($brandManager, 'ConfigurationStorage::migrateLegacyIni')
+    && str_contains($readme, 'logo.png')
+    && str_contains($readme, 'BREAKING CHANGE')
+    && str_contains($changelog, 'settings.ini')
+    && is_file($root . '/logo.png')
+    && !is_file($root . '/resources/modifiers.ini')
+    && str_contains($configurationStorage, "public const CONTEXT = 'mod';")
+    && str_contains($hook, 'new Migration(PLUGIN_MOD_VERSION)')
+    && str_contains($hook, 'addField($table')
+    && str_contains($hook, 'addKey($table')
+    && str_contains($hook, 'executeMigration()')
+    && str_contains($hook, 'DBConnection::getDefaultCharset()')
+    && str_contains($configurationStorage, "public const RESOURCE_TABLE = 'glpi_plugin_mod_resources';")
+    && str_contains($hook, 'ConfigurationStorage::RESOURCE_TABLE')
+    && !str_contains($configurationStorage, 'resource_manifest_migrated')
+    && !str_contains($configurationStorage, 'migrateLegacyResourceManifest')
+    && !str_contains($brandManager, 'recoverResourceFingerprintManifest')
+    && !str_contains($brandManager, 'json_decode(')
+    && str_contains($hook, 'SETTINGS_RESET_VERSION_KEY')
+    && str_contains($brandManager, "self::FILES_DIR . '/settings.ini'")
+    && str_contains($brandManager, 'private static function buildResourceSnapshot(')
+    && is_file($root . '/tests/fixtures/GlpiTestEnvironment.php')
+    && is_file($root . '/tests/test-sql-storage.php'),
+    'Runtime configuration and resource metadata must use the SQL storage abstraction.',
+);
 
 $legacyMutatorPattern = '/\\bpublic\\s+(?:static\\s+)?function\\s+(?:setConfiguration|updateConfiguration|setLoginEnabled|setThemeLogosEnabled|setLogosEnabled|setFaviconEnabled)\\s*\\(/i';
 $expect(

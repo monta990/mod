@@ -21,6 +21,25 @@ jobs:
   validate:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    env:
+      UIBRANDING_TEST_DSN: mysql:host=127.0.0.1;port=3306;dbname=ui_branding_test;charset=utf8mb4
+      UIBRANDING_TEST_DB_USER: glpi_test
+      UIBRANDING_TEST_DB_PASSWORD: glpi_test_password
+    services:
+      db:
+        image: mariadb:11.4
+        env:
+          MARIADB_ROOT_PASSWORD: root_password
+          MARIADB_DATABASE: ui_branding_test
+          MARIADB_USER: glpi_test
+          MARIADB_PASSWORD: glpi_test_password
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
     strategy:
       fail-fast: false
       matrix:
@@ -82,7 +101,7 @@ jobs:
           Signed-By: /usr/share/keyrings/debsuryorg-archive-keyring.gpg
           EOF
           sudo apt-get update
-          sudo apt-get install -y php8.6-cli php8.6-mbstring
+          sudo apt-get install -y php8.6-cli php8.6-mbstring php8.6-mysql
           php8.6 -v
           php8.6 -r '
             $expected = PHP_MAJOR_VERSION === 8
@@ -94,7 +113,7 @@ jobs:
               fwrite(STDERR, "Expected stable PHP 8.6, got " . PHP_VERSION . PHP_EOL);
               exit(1);
             }
-            foreach (["fileinfo", "mbstring"] as $extension) {
+            foreach (["fileinfo", "mbstring", "pdo_mysql"] as $extension) {
               if (!extension_loaded($extension)) {
                 fwrite(STDERR, "Missing required PHP extension: " . $extension . PHP_EOL);
                 exit(1);
@@ -110,7 +129,7 @@ jobs:
         uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: ${{ matrix.php }}
-          extensions: fileinfo, mbstring
+          extensions: fileinfo, mbstring, pdo_mysql
           coverage: none
 
       - name: Show PHP runtime
@@ -174,6 +193,9 @@ jobs:
 
       - name: Test upgrade data preservation
         run: php tests/test-upgrade-preservation.php
+
+      - name: Test SQL storage and migration retry semantics
+        run: php tests/test-sql-storage.php
 
       - name: Title round-trip test
         run: php tests/test-title-roundtrip.php
@@ -260,10 +282,6 @@ jobs:
           set -euo pipefail
           php tests/validate-release.php
           php tests/test-csp-compliance.php
-          php tests/test-title-roundtrip.php
-          php tests/test-resource-fingerprint.php
-          php tests/test-resource-fingerprint-concurrency.php
-          php tests/test-upload-size-limits.php
 
       - name: Build and validate the final installation ZIP
         id: package

@@ -5,7 +5,7 @@
 #
 msgid ""
 msgstr ""
-"Project-Id-Version: UI Branding 12.0.7\n"
+"Project-Id-Version: UI Branding 12.1.0\n"
 "Report-Msgid-Bugs-To: https://github.com/monta990/mod/issues\n"
 "POT-Creation-Date: 2026-11-01 00:00+0000\n"
 "PO-Revision-Date: 2026-11-01 00:00+0000\n"
@@ -147,3 +147,7 @@ msgstr "Your installed version is newer than the latest stable release published
 
 msgid "View releases"
 msgstr "View releases"
+
+msgid "Unable to remove the obsolete UI Branding settings.ini file. Grant the GLPI PHP process permission to delete it and retry the plugin update."
+msgstr "Unable to remove the obsolete UI Branding settings.ini file. Grant the GLPI PHP process permission to delete it and retry the plugin update."
+

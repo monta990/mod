@@ -1,17 +1,18 @@
 <?php
 
 declare(strict_types=1);
-use GlpiPlugin\Mod\BrandManager;
 
-$testRoot = sys_get_temp_dir() . '/mod-upgrade-preservation-' . bin2hex(random_bytes(6));
+use GlpiPlugin\Mod\BrandManager;
+use GlpiPlugin\Mod\ConfigurationStorage;
+
+$testRoot = sys_get_temp_dir() . '/mod-clean-upgrade-' . bin2hex(random_bytes(6));
 if (!mkdir($testRoot, 0750, true)) {
     throw new RuntimeException('Unable to create the upgrade test directory.');
 }
 
 define('GLPI_ROOT', true);
 define('GLPI_PLUGIN_DOC_DIR', $testRoot);
-
-require dirname(__DIR__) . '/src/BrandManager.php';
+require_once __DIR__ . '/fixtures/GlpiTestEnvironment.php';
 
 $uploads = $testRoot . '/mod/uploads';
 if (!mkdir($uploads, 0750, true)) {
@@ -19,98 +20,105 @@ if (!mkdir($uploads, 0750, true)) {
 }
 
 $settingsPath = $testRoot . '/mod/settings.ini';
-$originalSettings = "title=\"Company identity\"\nlogin=\"1\"\ntheme_logos=\"1\"\nshow_logos=\"1\"\nfavicon=\"1\"\n";
-if (file_put_contents($settingsPath, $originalSettings) === false) {
-    throw new RuntimeException('Unable to create test settings.');
-}
-
-$legacyFiles = [
-    'favicon.ico'            => 'sample-icon.ico',
-    'logo-G-100.png'         => 'sample-logo-mark.png',
-    'logo-GLPI-100.png'      => 'sample-logo-horizontal.png',
-    'logo-GLPI-250.png'      => 'sample-logo-login.png',
-    'logo-G-100-black.png'   => 'sample-logo-mark-dark.png',
-    'logo-G-100-white.png'   => 'sample-logo-mark-light.png',
-    'logo-GLPI-100-black.png' => 'sample-logo-horizontal-dark.png',
-    'logo-GLPI-100-white.png' => 'sample-logo-horizontal-light.png',
-    'logo-GLPI-250-black.png' => 'sample-logo-login-dark.png',
-    'logo-GLPI-250-white.png' => 'sample-logo-login-light.png',
+file_put_contents($settingsPath, "title=\"Old title\"\nlogin=\"1\"\n");
+$legacyManifest = [
+    'logo_m' => [
+        'sha256' => hash('sha256', 'old selector'),
+        'size' => strlen('old selector'),
+        'mtime' => 1,
+        'file' => 'sample-logo-horizontal.png',
+    ],
 ];
-
-foreach ($legacyFiles as $legacyName => $currentName) {
-    file_put_contents($uploads . '/' . $legacyName, 'original-upload:' . $legacyName);
-}
-// Grey variants existed in older builds but are no longer active resource slots.
-// They must still remain intact in persistent storage during an update.
-$legacyPreserveOnly = [
-    'logo-G-100-grey.png',
-    'logo-GLPI-100-grey.png',
-    'logo-GLPI-250-grey.png',
+$legacyBytes = json_encode($legacyManifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
+$jsonPaths = [
+    $testRoot . '/mod/resource-fingerprints.json',
+    $testRoot . '/mod/resource-fingerprints.json.backup',
+    $testRoot . '/mod/resource-fingerprints.json.previous',
 ];
-foreach ($legacyPreserveOnly as $legacyName) {
-    file_put_contents($uploads . '/' . $legacyName, 'preserve-legacy:' . $legacyName);
-}
-file_put_contents($uploads . '/customer-extra.bin', 'preserve-this-file');
-
-$manager = new BrandManager();
-$manager->install();
-
-if (file_get_contents($settingsPath) !== $originalSettings) {
-    throw new RuntimeException('The existing settings.ini was modified during plugin update.');
+foreach ($jsonPaths as $path) {
+    file_put_contents($path, $legacyBytes);
 }
 
-foreach ($legacyFiles as $legacyName => $currentName) {
-    $oldPath = $uploads . '/' . $legacyName;
-    $newPath = $uploads . '/' . $currentName;
-    if (!is_file($oldPath)) {
-        throw new RuntimeException(sprintf('Legacy upload was removed: %s', $legacyName));
+$oldUploads = [
+    'logo-GLPI-100.png',
+    'logo-G-100.png',
+    'favicon.ico',
+    'sample-logo-horizontal.png',
+    'customer-extra.bin',
+];
+foreach ($oldUploads as $filename) {
+    file_put_contents($uploads . '/' . $filename, 'retained:' . $filename);
+}
+Config::setConfigurationValues('mod', [
+    'title' => 'Previous SQL title',
+    'login' => '1',
+    'theme_logos' => '1',
+    'show_logos' => '1',
+    'favicon' => '1',
+]);
+
+if (!plugin_mod_install()) {
+    throw new RuntimeException('The GLPI install/update hook failed.');
+}
+if (is_file($settingsPath)) {
+    throw new RuntimeException('The obsolete settings.ini was not removed.');
+}
+foreach ($jsonPaths as $path) {
+    if (is_file($path)) {
+        throw new RuntimeException('An obsolete JSON selector manifest was not retired.');
     }
-    if (!is_file($newPath) || file_get_contents($newPath) !== 'original-upload:' . $legacyName) {
-        throw new RuntimeException(sprintf('Legacy upload was not preserved as %s.', $currentName));
+}
+if (
+    ConfigurationStorage::load() !== ConfigurationStorage::DEFAULT_SETTINGS
+    || ConfigurationStorage::loadResourceManifest() !== []
+) {
+    throw new RuntimeException('The breaking update did not reset preferences and selectors to defaults.');
+}
+
+$selectedLogo = BrandManager::getCurrentResourceFile('logo_m');
+$bundledLogo = BrandManager::getResourceDir() . '/sample-logo-horizontal.png';
+if ($selectedLogo !== $bundledLogo) {
+    throw new RuntimeException('A retained custom upload or JSON selector was active after the reset.');
+}
+foreach ($oldUploads as $filename) {
+    if (!is_file($uploads . '/' . $filename)) {
+        throw new RuntimeException('An old uploaded file was unexpectedly removed: ' . $filename);
     }
 }
-
-if (file_get_contents($uploads . '/customer-extra.bin') !== 'preserve-this-file') {
-    throw new RuntimeException('An unrelated file in the uploads directory was modified.');
+if (file_get_contents($uploads . '/customer-extra.bin') !== 'retained:customer-extra.bin') {
+    throw new RuntimeException('An unrelated persistent file was changed.');
 }
 
-foreach ($legacyPreserveOnly as $legacyName) {
-    if (file_get_contents($uploads . '/' . $legacyName) !== 'preserve-legacy:' . $legacyName) {
-        throw new RuntimeException(sprintf('A previous grey-logo upload was lost: %s', $legacyName));
-    }
+// Re-activation does not reset current preferences or selectors.
+$newTitle = 'Administrator SQL title';
+Config::setConfigurationValues('mod', ['title' => $newTitle]);
+$selectedBytes = 'selected after the update';
+$selectedHash = hash('sha256', $selectedBytes);
+$selectedFilename = 'sample-logo-horizontal.' . $selectedHash . '.png';
+file_put_contents($uploads . '/' . $selectedFilename, $selectedBytes);
+$newManifest = [
+    'logo_m' => [
+        'sha256' => $selectedHash,
+        'size' => strlen($selectedBytes),
+        'mtime' => 1700000001,
+        'file' => $selectedFilename,
+    ],
+];
+ConfigurationStorage::saveResourceManifest($newManifest);
+file_put_contents($uploads . '/sample-logo-mark.png', 'newer administrator upload');
+file_put_contents($jsonPaths[0], $legacyBytes);
+
+if (!plugin_mod_install()) {
+    throw new RuntimeException('The second install hook failed.');
+}
+if (
+    ConfigurationStorage::load()['title'] !== $newTitle
+    || ConfigurationStorage::loadResourceManifest() !== $newManifest
+    || is_file($jsonPaths[0])
+    || BrandManager::getCurrentResourceFile('logo_s') !== BrandManager::getResourceDir() . '/sample-logo-mark.png'
+) {
+    throw new RuntimeException('Reactivation reset current SQL state or restored an old selector.');
 }
 
-// A second install/update call must not overwrite a newer upload or settings.
-file_put_contents($uploads . '/sample-logo-mark.png', 'newer-admin-upload');
-$manager->install();
-
-if (file_get_contents($settingsPath) !== $originalSettings) {
-    throw new RuntimeException('A repeated install/update modified settings.ini.');
-}
-if (file_get_contents($uploads . '/sample-logo-mark.png') !== 'newer-admin-upload') {
-    throw new RuntimeException('A repeated migration overwrote a newer administrator upload.');
-}
-if (file_get_contents($uploads . '/logo-G-100.png') !== 'original-upload:logo-G-100.png') {
-    throw new RuntimeException('The previous uploaded image was not retained for rollback.');
-}
-
-$removeDirectory = static function (string $directory) use (&$removeDirectory): void {
-    if (!is_dir($directory)) {
-        return;
-    }
-    foreach (scandir($directory) ?: [] as $entry) {
-        if ($entry === '.' || $entry === '..') {
-            continue;
-        }
-        $path = $directory . DIRECTORY_SEPARATOR . $entry;
-        if (is_dir($path)) {
-            $removeDirectory($path);
-        } else {
-            @unlink($path);
-        }
-    }
-    @rmdir($directory);
-};
-$removeDirectory($testRoot);
-
-fwrite(STDOUT, "Upgrade preservation test passed: settings and previous uploads remain intact.\n");
+Toolbox::deleteDir($testRoot);
+echo "Upgrade test passed: fresh defaults, no JSON import and retained unselected uploads.\n";
