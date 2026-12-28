@@ -15,6 +15,25 @@ define('GLPI_PLUGIN_DOC_DIR', $testRoot);
 require_once __DIR__ . '/fixtures/GlpiTestEnvironment.php';
 require_once __DIR__ . '/fixtures/LegacySettingsUnlinkFailure.php';
 
+$makeChunk = static function (string $type, string $data): string {
+    $payload = $type . $data;
+
+    return pack('N', strlen($data))
+        . $payload
+        . pack('H*', hash('crc32b', $payload));
+};
+
+$makePng = static function (string $marker, int $width = 40, int $height = 40) use ($makeChunk): string {
+    $header = pack('NNCCCCC', $width, $height, 8, 2, 0, 0, 0);
+    $scanlines = str_repeat("\0" . str_repeat("\0", $width * 3), $height);
+
+    return "\x89PNG\r\n\x1a\n"
+        . $makeChunk('IHDR', $header)
+        . $makeChunk('IDAT', gzcompress($scanlines))
+        . $makeChunk('tEXt', "Upgrade fixture\0" . $marker)
+        . $makeChunk('IEND', '');
+};
+
 $uploads = $testRoot . '/mod/uploads';
 if (!mkdir($uploads, 0750, true)) {
     throw new RuntimeException('Unable to create the test upload directory.');
@@ -134,7 +153,16 @@ $newManifest = [
 ];
 ConfigurationStorage::saveResourceManifest($newManifest);
 
-$newUnselectedLogoBytes = 'newer administrator upload';
+$newUnselectedLogoBytes = $makePng('newer administrator upload', 40, 40);
+$unselectedLogoInfo = getimagesizefromstring($newUnselectedLogoBytes);
+if (
+    !is_array($unselectedLogoInfo)
+    || ($unselectedLogoInfo[0] ?? 0) < 40
+    || ($unselectedLogoInfo[1] ?? 0) < 40
+    || ($unselectedLogoInfo[2] ?? null) !== IMAGETYPE_PNG
+) {
+    throw new RuntimeException('The unselected logo_s fixture must be a valid PNG of at least 40x40 pixels.');
+}
 $newUnselectedLogoPath = $uploads . '/sample-logo-mark.png';
 if (file_put_contents($newUnselectedLogoPath, $newUnselectedLogoBytes) !== strlen($newUnselectedLogoBytes)) {
     throw new RuntimeException('Unable to create the unselected logo_s upload fixture.');
