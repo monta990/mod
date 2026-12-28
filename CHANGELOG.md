@@ -18,6 +18,8 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Request-scoped manifest cache** — share one validated SQL resource-manifest snapshot across all resource lookups in a request and invalidate it with the resource snapshot cache after writes/resets.
+- **Automatic upload retention cleanup** — remove only unreferenced SHA-256-addressed uploads older than eight days, at most daily and under the resource lock, preserving the one-year immutable asset cache window and selected resources.
 - **SQL-backed configuration** — store active preferences in GLPI's native `glpi_configs` table under the isolated `mod` context.
 - **SQL resource catalog** — add `glpi_plugin_mod_resources` for active filenames, SHA-256 hashes, file sizes and modification times.
 - **One-time reset marker** — record the 12.1.0 preference reset separately from the plugin schema version so plugin reactivation and later updates never erase new settings.
