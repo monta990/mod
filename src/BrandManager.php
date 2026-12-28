@@ -342,9 +342,9 @@ final class BrandManager
     }
 
     /**
-     * Remove only files owned by UI Branding after the one-time 12.1.0 reset.
+     * Remove managed uploads that are no longer selected in SQL during install/update.
+     * The initial clean-start reset leaves no active files; later updates preserve selected assets.
      * Unrelated user files, symbolic links and staging directories are preserved.
-     * Deletion is best-effort and never blocks plugin activation.
      */
     private static function removeUnselectedManagedUploads(): void
     {
@@ -778,8 +778,8 @@ final class BrandManager
         self::ensureDir(self::FILES_DIR);
         self::ensureDir(self::UPLOADS_DIR);
 
-        // Reset and clean old plugin-managed images only the first time 12.1.0
-        // is installed. Later activations must retain images selected by admins.
+        // The first 12.1.0 reset clears selectors, so all previous managed
+        // uploads are removed. Later updates keep files still selected in SQL.
         $lock = self::acquireResourceFingerprintLock(LOCK_EX);
         try {
             ConfigurationStorage::resetSettingsForBreakingRelease();
