@@ -23,6 +23,8 @@ final class BrandManager
     public const FILES_DIR = GLPI_PLUGIN_DOC_DIR . '/mod';
     public const UPLOADS_DIR = self::FILES_DIR . '/uploads';
     public const UPLOAD_RETENTION_SECONDS = 372 * 24 * 60 * 60;
+    private const UPLOAD_CLEANUP_INTERVAL_SECONDS = 24 * 60 * 60;
+    private const UPLOAD_CLEANUP_MARKER = self::FILES_DIR . '/uploads-cleanup.last-run';
     private const RESOURCE_FINGERPRINTS_LOCK_FILE = self::FILES_DIR . '/resource-fingerprints.lock';
     private const LEGACY_MANAGED_UPLOAD_FILENAMES = [
         'logo-GLPI-100.png',
@@ -129,6 +131,9 @@ final class BrandManager
 
     /** @var array<string, array{sha256: string, size: int, mtime: int, file: string}>|null */
     private static ?array $resourceManifestCache = null;
+
+    /** Avoid checking the daily maintenance marker more than once per request. */
+    private static bool $uploadCleanupChecked = false;
 
     private static function resetCache(): void
     {
@@ -393,6 +398,33 @@ final class BrandManager
      */
     public static function cleanupRetiredUploads(?int $now = null): int
     {
+        return self::runRetiredUploadCleanup($now, false);
+    }
+
+    /**
+     * Run cleanup opportunistically from the normal GLPI request lifecycle.
+     * The marker is checked again under LOCK_EX so concurrent requests do not
+     * repeat the daily scan. A failure is logged and retried on a later request.
+     */
+    public static function maybeCleanupRetiredUploads(): void
+    {
+        if (self::$uploadCleanupChecked) {
+            return;
+        }
+        self::$uploadCleanupChecked = true;
+
+        try {
+            self::runRetiredUploadCleanup(null, true);
+        } catch (\Throwable $exception) {
+            error_log(
+                'UI Branding: opportunistic upload cleanup was skipped and will be retried: '
+                . $exception->getMessage(),
+            );
+        }
+    }
+
+    private static function runRetiredUploadCleanup(?int $now, bool $onlyIfDue): int
+    {
         $now ??= time();
         if (!is_dir(self::UPLOADS_DIR) || !is_readable(self::UPLOADS_DIR)) {
             return 0;
@@ -403,6 +435,10 @@ final class BrandManager
         $deleted = 0;
         $cleanupFailed = false;
         try {
+            if ($onlyIfDue && !self::isUploadCleanupDue($now)) {
+                return 0;
+            }
+
             $active = [];
             foreach (self::readResourceFingerprintManifest() as $entry) {
                 $active[$entry['file']] = true;
@@ -471,12 +507,43 @@ final class BrandManager
             if ($cleanupFailed) {
                 throw new \RuntimeException('One or more retired UI Branding images could not be deleted.');
             }
+            if ($onlyIfDue) {
+                self::markUploadCleanupRun($now);
+            }
         } finally {
             self::releaseResourceFingerprintLock($lock);
             self::resetCache();
         }
 
         return $deleted;
+    }
+
+    /**
+     * Check the daily marker while the caller holds the exclusive resource lock.
+     */
+    private static function isUploadCleanupDue(int $now): bool
+    {
+        $contents = @file_get_contents(self::UPLOAD_CLEANUP_MARKER);
+        $lastRun = is_string($contents) && ctype_digit(trim($contents))
+            ? (int) trim($contents)
+            : 0;
+
+        return $lastRun <= 0 || $lastRun <= ($now - self::UPLOAD_CLEANUP_INTERVAL_SECONDS);
+    }
+
+    /**
+     * Persist the successful cleanup timestamp atomically.
+     */
+    private static function markUploadCleanupRun(int $now): void
+    {
+        $temporaryMarker = self::UPLOAD_CLEANUP_MARKER . '.' . bin2hex(random_bytes(6)) . '.tmp';
+        if (
+            @file_put_contents($temporaryMarker, (string) $now, LOCK_EX) === false
+            || !@rename($temporaryMarker, self::UPLOAD_CLEANUP_MARKER)
+        ) {
+            @unlink($temporaryMarker);
+            throw new \RuntimeException('Unable to persist the opportunistic upload cleanup timestamp.');
+        }
     }
 
     /**
@@ -886,12 +953,8 @@ final class BrandManager
         }
 
         self::resetCache();
-        try {
-            self::cleanupRetiredUploads();
-        } catch (\Throwable $exception) {
-            // Cleanup must never block activation; the daily automatic action retries.
-            error_log('UI Branding: initial retired-upload scan was skipped: ' . $exception->getMessage());
-        }
+        // The first normal GLPI request performs the initial orphan scan.
+        // No scheduler or background task is required.
     }
 
     public function uninstall(): void
