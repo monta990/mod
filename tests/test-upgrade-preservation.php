@@ -74,6 +74,28 @@ foreach ($oldUploads as $filename) {
     }
     $oldUploadContents[$filename] = $bytes;
 }
+$seedBytes = $makePng('pre-reset SQL selector', 100, 55);
+$seedHash = hash('sha256', $seedBytes);
+$seedFilename = 'sample-logo-horizontal.' . $seedHash . '.png';
+$seedPath = $uploads . '/' . $seedFilename;
+if (file_put_contents($seedPath, $seedBytes) !== strlen($seedBytes)) {
+    throw new RuntimeException('Unable to create the pre-reset SQL selector upload.');
+}
+clearstatcache(true, $seedPath);
+$seedSize = filesize($seedPath);
+$seedMtime = filemtime($seedPath);
+if (!is_int($seedSize) || !is_int($seedMtime)) {
+    throw new RuntimeException('Unable to inspect the pre-reset SQL selector upload.');
+}
+ConfigurationStorage::saveResourceManifest([
+    'logo_m' => [
+        'sha256' => $seedHash,
+        'size' => $seedSize,
+        'mtime' => $seedMtime,
+        'file' => $seedFilename,
+    ],
+]);
+
 Config::setConfigurationValues('mod', [
     'title' => 'Previous SQL title',
     'login' => '1',
@@ -108,6 +130,10 @@ $bundledLogo = BrandManager::getResourceDir() . '/sample-logo-horizontal.png';
 if ($selectedLogo !== $bundledLogo) {
     throw new RuntimeException('A retained custom upload or JSON selector was active after the reset.');
 }
+if (!is_file($seedPath) || file_get_contents($seedPath) !== $seedBytes) {
+    throw new RuntimeException('The clean-start reset removed or modified an uploaded image.');
+}
+
 foreach ($oldUploadContents as $filename => $expectedBytes) {
     $path = $uploads . '/' . $filename;
     if (!is_file($path) || file_get_contents($path) !== $expectedBytes) {
@@ -153,7 +179,7 @@ $newManifest = [
 ];
 ConfigurationStorage::saveResourceManifest($newManifest);
 
-$newUnselectedLogoBytes = $makePng('newer administrator upload', 40, 40);
+$newUnselectedLogoBytes = $makePng('newer administrator upload', 53, 53);
 $unselectedLogoInfo = getimagesizefromstring($newUnselectedLogoBytes);
 if (
     !is_array($unselectedLogoInfo)
