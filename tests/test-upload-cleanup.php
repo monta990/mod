@@ -36,6 +36,18 @@ try {
         throw new RuntimeException('The daily retired-upload cleanup task was not registered.');
     }
 
+    $persistedTasks = $DB->request([
+        'SELECT' => ['itemtype', 'name', 'frequency'],
+        'FROM' => 'glpi_crontasks',
+    ]);
+    if (!in_array([
+        'itemtype' => UploadCleanupTask::class,
+        'name' => 'CleanupRetiredUploads',
+        'frequency' => DAY_TIMESTAMP,
+    ], $persistedTasks, true)) {
+        throw new RuntimeException('The cleanup automatic action was not persisted in glpi_crontasks.');
+    }
+
     $uploads = BrandManager::UPLOADS_DIR;
     if (!is_dir($uploads) && !mkdir($uploads, 0750, true) && !is_dir($uploads)) {
         throw new RuntimeException('Unable to create the upload-cleanup fixture directory.');
@@ -145,12 +157,23 @@ try {
     if (!plugin_mod_uninstall()) {
         throw new RuntimeException('The plugin could not be uninstalled after retired-upload cleanup tests.');
     }
+    $remainingTasks = $DB->request([
+        'SELECT' => ['itemtype', 'name'],
+        'FROM' => 'glpi_crontasks',
+    ]);
+    foreach ($remainingTasks as $remainingTask) {
+        if (
+            ($remainingTask['itemtype'] ?? null) === UploadCleanupTask::class
+            && ($remainingTask['name'] ?? null) === 'CleanupRetiredUploads'
+        ) {
+            throw new RuntimeException('Plugin uninstall left its namespaced cleanup action in glpi_crontasks.');
+        }
+    }
     if (
-        CronTask::$registeredTasks !== []
-        || Config::getConfigurationValue('mod', ConfigurationStorage::RETIRED_UPLOADS_KEY) !== null
+        Config::getConfigurationValue('mod', ConfigurationStorage::RETIRED_UPLOADS_KEY) !== null
         || is_dir(BrandManager::FILES_DIR)
     ) {
-        throw new RuntimeException('Plugin uninstall left the cleanup automatic action, retirement queue or persistent data behind.');
+        throw new RuntimeException('Plugin uninstall left the retirement queue or persistent data behind.');
     }
 
     echo "Retired upload cleanup tests passed.\n";
