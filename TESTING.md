@@ -56,6 +56,8 @@ Before testing an update, back up the database and `GLPI_PLUGIN_DOC_DIR/mod/`. R
 - [ ] Confirm the saved favicon preview appears; select a valid ICO and verify its canvas preview or safe filename fallback, then verify the browser tab/favicon after saving.
 - [ ] Replace each saved background, favicon, standard logo and theme logo; confirm the preview URL's `v` fingerprint changes and the new image is loaded despite the one-year immutable cache.
 - [ ] Confirm uploaded resources use SHA-256-derived immutable filenames and the manifest stores the matching filename, hash, size and modification time in one entry.
+- [ ] Confirm multiple different resource lookups in one request issue only one SQL resource-manifest read, and that cache reset / a successful manifest write forces a fresh snapshot.
+- [ ] Confirm automatic cleanup runs at most once per 24 hours, under the exclusive resource lock, removes only unreferenced SHA-256-addressed uploads older than eight days, and preserves every selected file, recent orphan, legacy filename, staging folder, symlink and unrelated file.
 - [ ] Replace a resource while an earlier response is still using it; confirm the old immutable file remains available and the new manifest entry selects the new file and hash together.
 - [ ] When the plugin data directory is readable but not writable and no lock file exists, confirm existing branding assets remain available and no migration or manifest write is attempted.
 - [ ] Cache settings, update the `mod` context from a second PHP worker, then save only one option; confirm the omitted settings retain the latest values from SQL.
@@ -90,6 +92,7 @@ Use a disposable test copy of a previous 12.0.x installation containing `setting
 - [ ] Confirm `glpi_plugin_mod_resources` exists and contains no selectors after the 12.1.0 reset, even when legacy JSON files contain valid entries.
 - [ ] Confirm active, backup and previous JSON manifests are never read or imported and are removed when filesystem permissions allow.
 - [ ] Confirm previous upload filenames and unversioned current filenames are not copied, discovered or selected automatically; their original bytes remain on disk.
+- [ ] Confirm the first install/update starts with a real SQL selector row and that the clean-start reset removes it while retaining the referenced upload bytes.
 - [ ] Confirm unrelated files and old grey-logo files remain untouched.
 - [ ] Re-enter a custom Page Title and enable selected branding options, then run the plugin activation/update hook again; confirm the 12.1.0 reset does not erase the new preferences.
 - [ ] Confirm bundled defaults are selected after the update and the administrator must upload again any custom image they want to use.
