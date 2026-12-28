@@ -10,7 +10,7 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- **Automatic retired-image cleanup** — register a daily GLPI automatic action that queues unselected, plugin-managed uploads and deletes them only after 372 days from retirement (one-year immutable-cache lifetime plus a seven-day grace period). Active selectors, legacy files during their grace period, symlinks, staging folders and unrelated files are preserved; filemtime does not determine expiry.
+
 
 ### Changed
 
@@ -34,7 +34,7 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
-- **Fresh selector state** — do not import or recover legacy JSON selectors. The SQL resource catalog starts empty; existing uploaded bytes remain on disk but must be uploaded again to become selected.
+- **Fresh selector and upload state** — do not import or recover legacy JSON selectors. The SQL resource catalog starts empty and the first clean-start pass removes only UI Branding-managed images; unrelated files and staging directories in `uploads/` are preserved.
 - **GLPI compatibility** — support GLPI 12.x only, while keeping PHP 8.3 or newer.
 
 ### Removed
