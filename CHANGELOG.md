@@ -8,6 +8,14 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **Automatic retired-image cleanup** — register a daily GLPI automatic action that queues unselected, plugin-managed uploads and deletes them after a 365-day grace period matching immutable asset-cache headers. Active resources and unrelated files are never removed.
+
+### Changed
+
+- **Request-local manifest cache** — reuse one validated SQL resource-manifest snapshot across asset lookups in a PHP request, and invalidate it after writes; upload transactions continue to read SQL directly under the exclusive lock.
+
 ## [12.1.0] — 2026-12-28
 
 ### Breaking changes

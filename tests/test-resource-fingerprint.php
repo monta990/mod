@@ -202,6 +202,7 @@ try {
         || @hash_file('sha256', $firstLogoPath) !== $firstExpectedHash
         || !is_array($secondManifest)
         || ($secondManifest['logo_s']['sha256'] ?? null) !== $secondExpectedHash
+        || !isset(ConfigurationStorage::loadRetiredUploads()[basename($firstLogoPath)])
     ) {
         throw new RuntimeException('Same-size, same-mtime uploads did not update the persisted fingerprint.');
     }
@@ -251,6 +252,8 @@ try {
             'file' => $selectedFilename,
         ],
     ]);
+    // Simulate an external SQL writer; BrandManager upload saves invalidate this cache themselves.
+    $resetCache->invoke(null);
 
     $readOnlyMethod = new ReflectionMethod(BrandManager::class, 'getReadOnlyResourceSnapshot');
     $readOnly = $readOnlyMethod->invoke(null, 'logo_m');
@@ -280,6 +283,24 @@ try {
     $resetCache->invoke(null);
     if (BrandManager::getResourceFingerprint('logo_m') !== $selectedHash) {
         throw new RuntimeException('The active SQL selector was not returned after lock recovery.');
+    }
+
+    // Different resource lookups share one SQL manifest read during this request.
+    $resetCache->invoke(null);
+    $manifestReadsBefore = $DB->resourceManifestReadCount;
+    BrandManager::getResourceSnapshot('logo_m');
+    BrandManager::getResourceSnapshot('logo_s');
+    BrandManager::getResourceSnapshot('favicon');
+    if ($DB->resourceManifestReadCount !== $manifestReadsBefore + 1) {
+        throw new RuntimeException('Resource snapshots did not reuse the request-local SQL manifest cache.');
+    }
+
+    // Resetting the request cache forces the next lookup to read SQL again.
+    $resetCache->invoke(null);
+    $manifestReadsBefore = $DB->resourceManifestReadCount;
+    BrandManager::getResourceSnapshot('logo_m');
+    if ($DB->resourceManifestReadCount !== $manifestReadsBefore + 1) {
+        throw new RuntimeException('The SQL manifest cache was not invalidated by resetCache().');
     }
 } finally {
     if (is_dir($testRoot)) {

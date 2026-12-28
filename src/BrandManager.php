@@ -22,7 +22,13 @@ final class BrandManager
 {
     public const FILES_DIR = GLPI_PLUGIN_DOC_DIR . '/mod';
     public const UPLOADS_DIR = self::FILES_DIR . '/uploads';
+    public const UPLOAD_RETENTION_SECONDS = 31536000;
     private const RESOURCE_FINGERPRINTS_LOCK_FILE = self::FILES_DIR . '/resource-fingerprints.lock';
+    private const LEGACY_MANAGED_UPLOAD_FILENAMES = [
+        'logo-GLPI-100.png',
+        'logo-G-100.png',
+        'favicon.ico',
+    ];
     private const RESOURCE_DEFINITIONS = [
         'background' => [
             'filename'       => 'background.jpg',
@@ -121,10 +127,14 @@ final class BrandManager
     /** @var array<string, array{file: string, fingerprint: string}|null> */
     private static array $resourceSnapshotCache = [];
 
+    /** @var array<string, array{sha256: string, size: int, mtime: int, file: string}>|null */
+    private static ?array $resourceManifestCache = null;
+
     private static function resetCache(): void
     {
         self::$configCache = null;
         self::$resourceSnapshotCache = [];
+        self::$resourceManifestCache = null;
     }
 
     public static function getResourceDir(): string
@@ -295,6 +305,181 @@ final class BrandManager
     }
 
     /**
+     * Return one SQL manifest snapshot per PHP request. Publishing code must
+     * continue using readResourceFingerprintManifest() directly while holding
+     * LOCK_EX, then invalidate this cache after publication.
+     *
+     * @return array<string, array{sha256: string, size: int, mtime: int, file: string}>
+     */
+    private static function getCachedResourceFingerprintManifest(): array
+    {
+        return self::$resourceManifestCache ??= self::readResourceFingerprintManifest();
+    }
+
+    /**
+     * Check whether a filename belongs to a known UI Branding image resource.
+     * Arbitrary user files in uploads/ are deliberately outside the cleanup scope.
+     */
+    private static function isManagedUploadFilename(string $filename): bool
+    {
+        if (in_array($filename, self::LEGACY_MANAGED_UPLOAD_FILENAMES, true)) {
+            return true;
+        }
+
+        foreach (self::RESOURCE_DEFINITIONS as $definition) {
+            $legacyFilename = $definition['filename'];
+            if ($filename === $legacyFilename) {
+                return true;
+            }
+
+            $basename = preg_quote(pathinfo($legacyFilename, PATHINFO_FILENAME), '/');
+            $extension = preg_quote(pathinfo($legacyFilename, PATHINFO_EXTENSION), '/');
+            if (preg_match('/^' . $basename . '\\.[a-f0-9]{64}\\.' . $extension . '$/D', $filename) === 1) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Record a replaced resource when the SQL selector switches to a different
+     * immutable filename. The cache-retention period starts at retirement time.
+     *
+     * @param array<string, array{sha256: string, size: int, mtime: int, file: string}> $previous
+     * @param array<string, array{sha256: string, size: int, mtime: int, file: string}> $current
+     */
+    private static function recordReplacedUploads(array $previous, array $current): void
+    {
+        $active = [];
+        foreach ($current as $entry) {
+            if (isset($entry['file']) && is_string($entry['file'])) {
+                $active[$entry['file']] = true;
+            }
+        }
+
+        $retired = ConfigurationStorage::loadRetiredUploads();
+        $now = time();
+        $changed = false;
+        foreach ($previous as $entry) {
+            $filename = $entry['file'] ?? null;
+            if (
+                !is_string($filename)
+                || isset($active[$filename])
+                || !self::isManagedUploadFilename($filename)
+            ) {
+                continue;
+            }
+
+            $path = self::UPLOADS_DIR . '/' . $filename;
+            if (!is_file($path) || is_link($path) || isset($retired[$filename])) {
+                continue;
+            }
+
+            $retired[$filename] = $now;
+            $changed = true;
+        }
+
+        if ($changed) {
+            ConfigurationStorage::saveRetiredUploads($retired);
+        }
+    }
+
+    /**
+     * Queue unselected plugin images and delete files whose immutable cache
+     * retention window has expired. Active SQL selectors are checked under LOCK_EX.
+     *
+     * @param int|null $now Optional clock value for deterministic regression tests.
+     */
+    public static function cleanupRetiredUploads(?int $now = null): int
+    {
+        $now ??= time();
+        if (!is_dir(self::UPLOADS_DIR) || !is_readable(self::UPLOADS_DIR)) {
+            return 0;
+        }
+
+        $lock = self::acquireResourceFingerprintLock(LOCK_EX);
+
+        $deleted = 0;
+        $cleanupFailed = false;
+        try {
+            $active = [];
+            foreach (self::readResourceFingerprintManifest() as $entry) {
+                $active[$entry['file']] = true;
+            }
+
+            $retired = ConfigurationStorage::loadRetiredUploads();
+            $changed = false;
+            $entries = @scandir(self::UPLOADS_DIR);
+            if (!is_array($entries)) {
+                throw new \RuntimeException('Unable to scan uploads directory during retired image cleanup.');
+            }
+
+            foreach ($entries as $filename) {
+                if (
+                    $filename === '.'
+                    || $filename === '..'
+                    || !self::isManagedUploadFilename($filename)
+                ) {
+                    continue;
+                }
+
+                $path = self::UPLOADS_DIR . '/' . $filename;
+                if (is_link($path) || !is_file($path)) {
+                    continue;
+                }
+
+                if (isset($active[$filename])) {
+                    if (isset($retired[$filename])) {
+                        unset($retired[$filename]);
+                        $changed = true;
+                    }
+                    continue;
+                }
+
+                if (!isset($retired[$filename])) {
+                    $retired[$filename] = $now;
+                    $changed = true;
+                    continue;
+                }
+
+                if ($retired[$filename] > $now - self::UPLOAD_RETENTION_SECONDS) {
+                    continue;
+                }
+
+                if (@unlink($path)) {
+                    unset($retired[$filename]);
+                    $changed = true;
+                    $deleted++;
+                } else {
+                    error_log(sprintf('UI Branding: retired upload "%s" could not be deleted; cleanup will retry.', $filename));
+                    $cleanupFailed = true;
+                }
+            }
+
+            foreach ($retired as $filename => $_retiredAt) {
+                $path = self::UPLOADS_DIR . '/' . $filename;
+                if (isset($active[$filename]) || !self::isManagedUploadFilename($filename) || !is_file($path) || is_link($path)) {
+                    unset($retired[$filename]);
+                    $changed = true;
+                }
+            }
+
+            if ($changed) {
+                ConfigurationStorage::saveRetiredUploads($retired);
+            }
+            if ($cleanupFailed) {
+                throw new \RuntimeException('One or more retired UI Branding images could not be deleted.');
+            }
+        } finally {
+            self::releaseResourceFingerprintLock($lock);
+            self::resetCache();
+        }
+
+        return $deleted;
+    }
+
+    /**
      * Persist the manifest using a same-directory temporary file and a recoverable
      * backup rename for Windows. Caller must hold LOCK_EX.
      *
@@ -413,7 +598,7 @@ final class BrandManager
     {
         return self::buildResourceSnapshot(
             $resourceName,
-            self::readResourceFingerprintManifest(),
+            self::getCachedResourceFingerprintManifest(),
         );
     }
 
@@ -445,7 +630,7 @@ final class BrandManager
         try {
             $snapshot = self::buildResourceSnapshot(
                 $resourceName,
-                self::readResourceFingerprintManifest(),
+                self::getCachedResourceFingerprintManifest(),
             );
             self::$resourceSnapshotCache[$resourceName] = $snapshot;
 
@@ -796,6 +981,14 @@ final class BrandManager
             }
 
             self::writeConfigFile($normalized);
+            if ($stagedFingerprints !== []) {
+                try {
+                    self::recordReplacedUploads($previousFingerprintManifest, $manifest);
+                } catch (\Throwable $retirementException) {
+                    // The scheduled task can safely discover this orphan later.
+                    error_log('UI Branding: unable to queue replaced uploads for cleanup: ' . $retirementException->getMessage());
+                }
+            }
         } catch (\Throwable $exception) {
             if ($fingerprintManifestUpdated) {
                 try {

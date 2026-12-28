@@ -20,6 +20,7 @@ final class ConfigurationStorage
 
     public const SETTINGS_RESET_VERSION_KEY = 'settings_reset_version';
     public const SETTINGS_RESET_VERSION = '12.1.0-clean-start';
+    public const RETIRED_UPLOADS_KEY = 'retired_uploads';
     public const DEFAULT_SETTINGS = [
         'title'       => 'GLPI',
         'login'       => '0',
@@ -93,6 +94,66 @@ final class ConfigurationStorage
             $DB->rollBack();
             throw $exception;
         }
+    }
+
+    /**
+     * Read filenames that have become unselected and the timestamp when their
+     * cache-retention period started.
+     *
+     * @return array<string, int>
+     */
+    public static function loadRetiredUploads(): array
+    {
+        $raw = Config::getConfigurationValue(self::CONTEXT, self::RETIRED_UPLOADS_KEY);
+        if (!is_string($raw) || $raw === '') {
+            return [];
+        }
+
+        try {
+            $decoded = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
+        } catch (\JsonException) {
+            error_log('UI Branding: retired upload queue is invalid JSON; no files will be deleted from this record.');
+            return [];
+        }
+
+        if (!is_array($decoded)) {
+            return [];
+        }
+
+        $retired = [];
+        foreach ($decoded as $filename => $retiredAt) {
+            if (
+                is_string($filename)
+                && self::isSafeFilename($filename)
+                && is_int($retiredAt)
+                && $retiredAt > 0
+            ) {
+                $retired[$filename] = $retiredAt;
+            }
+        }
+
+        return $retired;
+    }
+
+    /** @param array<string, int> $retired */
+    public static function saveRetiredUploads(array $retired): void
+    {
+        $normalized = [];
+        foreach ($retired as $filename => $retiredAt) {
+            if (
+                !is_string($filename)
+                || !self::isSafeFilename($filename)
+                || !is_int($retiredAt)
+                || $retiredAt <= 0
+            ) {
+                throw new RuntimeException('Invalid UI Branding retired upload metadata.');
+            }
+            $normalized[$filename] = $retiredAt;
+        }
+
+        Config::setConfigurationValues(self::CONTEXT, [
+            self::RETIRED_UPLOADS_KEY => json_encode($normalized, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES),
+        ]);
     }
 
     /** @return array<string, array{sha256: string, size: int, mtime: int, file: string}> */

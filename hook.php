@@ -2,6 +2,7 @@
 
 use GlpiPlugin\Mod\BrandManager;
 use GlpiPlugin\Mod\ConfigurationStorage;
+use GlpiPlugin\Mod\UploadCleanupTask;
 
 /**
  * Install or upgrade the UI Branding schema and persistent data on GLPI 12.
@@ -65,12 +66,26 @@ function plugin_mod_install(array $params = []): bool
     ]);
 
     (new BrandManager())->install();
+
+    // Retired image cleanup runs daily through GLPI automatic actions.
+    CronTask::register(
+        UploadCleanupTask::class,
+        'CleanupRetiredUploads',
+        DAY_TIMESTAMP,
+        [
+            'mode' => CronTask::MODE_INTERNAL,
+            'allowmode' => CronTask::MODE_INTERNAL | CronTask::MODE_EXTERNAL,
+        ],
+    );
+
     return true;
 }
 
 function plugin_mod_uninstall(): bool
 {
     global $DB;
+
+    CronTask::unregister('mod');
 
     $migration = new Migration(PLUGIN_MOD_VERSION);
     if ($DB->tableExists(ConfigurationStorage::RESOURCE_TABLE)) {
@@ -83,6 +98,7 @@ function plugin_mod_uninstall(): bool
         'show_logos',
         'favicon',
         ConfigurationStorage::SETTINGS_RESET_VERSION_KEY,
+        ConfigurationStorage::RETIRED_UPLOADS_KEY,
         'resource_manifest_migrated',
         ConfigurationStorage::SCHEMA_VERSION_KEY,
     ], ConfigurationStorage::CONTEXT);

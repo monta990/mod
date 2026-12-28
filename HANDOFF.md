@@ -6,7 +6,7 @@
 - Target platform: GLPI 12.x only; PHP 8.3 or newer.
 - Branch: `12.1.0-sql-storage`.
 - Pull request: https://github.com/monta990/mod/pull/25
-- The implementation is maintained as one commit based directly on `main`.
+- The PR branch is based directly on `main`; keep follow-up fixes focused and preserve the current clean-start behavior.
 - Keep the PR open until the exact updated commit passes CI/security review and the installation ZIP has been tested on a staging GLPI 12.x instance.
 
 ## 12.1.0 breaking behavior
@@ -34,13 +34,15 @@
 - The 12.1.0 reset clears any resource-selector rows present in SQL as part of the same transaction as the preference reset.
 - Unrelated files in the persistent plugin directory remain untouched.
 - Upload validation, staging, immutable publication, locking, SHA-256 verification, ETags, conditional requests and CSP-safe previews remain in place.
+- Resource lookups reuse a validated SQL manifest snapshot for the current PHP request. `saveConfiguration()` deliberately reads SQL directly after acquiring `LOCK_EX` and clears request caches after publication.
+- A daily GLPI automatic action queues unselected managed images and deletes them after 365 days, matching the immutable asset and CSS cache lifetime. It checks active SQL selectors under `LOCK_EX`, ignores symlinks and unrelated files, and removes its queue metadata on uninstall.
 
 ## Documentation and release
 
 - `README.md` has a new centered logo, compatibility badges, feature overview and explicit 12.1.0 breaking-change notice.
 - `logo.png` is generated from the tracked SVG master by `scripts/generate-assets.py` and included in the install ZIP beside README.md.
 - `CHANGELOG.md` documents the preference reset, retired INI files and SQL architecture.
-- `TESTING.md` covers the clean-start reset, re-upload requirement, SQL-only selector behavior, transaction rollback and idempotent reactivation.
+- `TESTING.md` covers the clean-start reset, re-upload requirement, SQL-only selector behavior, transaction rollback, idempotent reactivation, request-local manifest caching and the 365-day scheduled upload cleanup.
 - `scripts/package.sh` verifies `mod/logo.png` is present and rejects retired INI files from the ZIP.
 
 ## Validation required

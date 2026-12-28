@@ -203,6 +203,9 @@ jobs:
       - name: Persisted resource fingerprint test
         run: php tests/test-resource-fingerprint.php
 
+      - name: Retired upload cleanup test
+        run: php tests/test-upload-cleanup.php
+
       - name: Concurrent resource fingerprint publication test
         run: php tests/test-resource-fingerprint-concurrency.php
 
