@@ -8,9 +8,27 @@ use GlpiPlugin\Mod\ConfigurationStorage;
  *
  * @param array<string, mixed> $params
  */
+/**
+ * Remove the temporary pre-release cron entry used by an earlier 12.1.0 build.
+ * UI Branding no longer registers or depends on GLPI automatic actions.
+ */
+function plugin_mod_remove_legacy_upload_cleanup_task(): void
+{
+    global $DB;
+
+    if ($DB->tableExists('glpi_crontasks')) {
+        $DB->delete('glpi_crontasks', [
+            'itemtype' => 'GlpiPlugin\\Mod\\UploadCleanupTask',
+            'name' => 'CleanupRetiredUploads',
+        ]);
+    }
+}
+
 function plugin_mod_install(array $params = []): bool
 {
     global $DB;
+
+    plugin_mod_remove_legacy_upload_cleanup_task();
 
     $migration = new Migration(PLUGIN_MOD_VERSION);
     $table = ConfigurationStorage::RESOURCE_TABLE;
@@ -72,6 +90,8 @@ function plugin_mod_install(array $params = []): bool
 function plugin_mod_uninstall(): bool
 {
     global $DB;
+
+    plugin_mod_remove_legacy_upload_cleanup_task();
 
     $migration = new Migration(PLUGIN_MOD_VERSION);
     if ($DB->tableExists(ConfigurationStorage::RESOURCE_TABLE)) {
