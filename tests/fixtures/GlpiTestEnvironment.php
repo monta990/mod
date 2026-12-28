@@ -79,6 +79,8 @@ final class UIBrandingTestDatabase
 {
     private PDO $pdo;
 
+    public int $resourceManifestSelectCount = 0;
+
     public function __construct()
     {
         $dsn = getenv('UIBRANDING_TEST_DSN') ?: '';
@@ -159,6 +161,10 @@ final class UIBrandingTestDatabase
      */
     public function request(array $spec): array
     {
+        if (($spec['FROM'] ?? null) === 'glpi_plugin_mod_resources') {
+            $this->resourceManifestSelectCount++;
+        }
+
         $table = $this->quoteIdentifier((string) ($spec['FROM'] ?? ''));
         $select = $spec['SELECT'] ?? '*';
         $columns = is_array($select)
