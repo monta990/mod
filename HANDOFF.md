@@ -15,7 +15,7 @@
 - Updating to 12.1.0 resets the Page Title and branding feature toggles to built-in defaults. This intentionally requires administrators to re-enter their preferences.
 - The former `settings.ini` file is not imported. After the reset marker commits, deletion is attempted on a best-effort basis; failures are logged and activation continues with the inert file left unread.
 - The former `modifiers.ini` defaults file is removed; the default values are declared in `ConfigurationStorage`.
-- The reset marker is `settings_reset_version=12.1.0-clean-start`. It is separate from the plugin schema version so reactivation and subsequent updates do not reset preferences again.
+- The reset marker is `settings_reset_version=12.1.0-clean-start-uploads`. It is separate from the plugin schema version so reactivation and subsequent updates do not reset preferences again.
 - The previous `settings_migrated` marker and INI import routine are removed.
 
 ## SQL persistence
