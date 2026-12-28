@@ -29,7 +29,7 @@
 
 ## Preserved behavior
 
-- On the first 12.1.0 clean-start only, UI Branding deletes its own legacy and content-addressed image files from `uploads/`; unrelated files, symlinks and staging directories are preserved. Later activations and normal updates do not repeat the cleanup.
+- During each plugin install/update, UI Branding removes managed image files that are not selected in the current SQL manifest. The first 12.1.0 reset empties the manifest, so all previous managed images are removed; later updates preserve selected images and prune only obsolete versions. Unrelated files, symlinks and staging directories are preserved. No CronTask or runtime request sweep is used.
 - No legacy filename conversion or JSON selector migration/recovery runs during installation.
 - The 12.1.0 reset clears any resource-selector rows present in SQL as part of the same transaction as the preference reset.
 - Unrelated files in the persistent plugin directory remain untouched.
@@ -49,7 +49,7 @@
 
 - Run PHP syntax, PHPStan/Psalm, Twig, JavaScript, gettext, MariaDB and security workflows on the updated commit.
 - Verify the SQL tests prove the first install/update resets all five preference fields, clears selector rows and that a second install/activation preserves settings saved afterward.
-- Verify the first 12.1.0 reset deletes all plugin-managed uploads, preserves unrelated files and staging directories, and a second install/activation leaves newly uploaded assets untouched.
+- Verify the first 12.1.0 reset deletes all previous plugin-managed uploads, preserves unrelated files and staging directories, and later install/update passes preserve active SQL-selected assets while pruning unselected managed versions.
 - Verify the upgrade test proves an undeletable `settings.ini` does not block activation, obsolete JSON manifests are retired, old selectors are ignored, managed upload bytes are removed only on the first reset, unrelated files are retained, and current user uploads are not removed on reactivation.
 - Install the exact `mod-12.1.0.zip` on a disposable GLPI 12.0.x instance upgraded from 12.0.x and on a clean GLPI 12.x instance.
 - Confirm the administrator can re-enter settings and newly uploaded image previews render correctly.
