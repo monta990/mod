@@ -22,7 +22,6 @@ final class BrandManager
 {
     public const FILES_DIR = GLPI_PLUGIN_DOC_DIR . '/mod';
     public const UPLOADS_DIR = self::FILES_DIR . '/uploads';
-    public const UPLOAD_RETENTION_SECONDS = 372 * 24 * 60 * 60;
     private const RESOURCE_FINGERPRINTS_LOCK_FILE = self::FILES_DIR . '/resource-fingerprints.lock';
     private const LEGACY_MANAGED_UPLOAD_FILENAMES = [
         'logo-GLPI-100.png',
@@ -343,140 +342,39 @@ final class BrandManager
     }
 
     /**
-     * Record a replaced resource when the SQL selector switches to a different
-     * immutable filename. The cache-retention period starts at retirement time.
-     *
-     * @param array<string, array{sha256: string, size: int, mtime: int, file: string}> $previous
-     * @param array<string, array{sha256: string, size: int, mtime: int, file: string}> $current
+     * Remove only files owned by UI Branding after the one-time 12.1.0 reset.
+     * Unrelated user files, symbolic links and staging directories are preserved.
+     * Deletion is best-effort and never blocks plugin activation.
      */
-    private static function recordReplacedUploads(array $previous, array $current): void
+    private static function removeManagedUploads(): void
     {
-        $active = [];
-        foreach ($current as $entry) {
-            if (isset($entry['file']) && is_string($entry['file'])) {
-                $active[$entry['file']] = true;
-            }
+        $entries = @scandir(self::UPLOADS_DIR);
+        if (!is_array($entries)) {
+            error_log('UI Branding: unable to scan the uploads directory during the one-time clean start.');
+            return;
         }
 
-        $retired = ConfigurationStorage::loadRetiredUploads();
-        $now = time();
-        $changed = false;
-        foreach ($previous as $entry) {
-            $filename = $entry['file'] ?? null;
+        foreach ($entries as $filename) {
             if (
-                !is_string($filename)
-                || isset($active[$filename])
+                $filename === '.'
+                || $filename === '..'
                 || !self::isManagedUploadFilename($filename)
             ) {
                 continue;
             }
 
             $path = self::UPLOADS_DIR . '/' . $filename;
-            if (!is_file($path) || is_link($path) || isset($retired[$filename])) {
+            if (is_link($path) || !is_file($path)) {
                 continue;
             }
 
-            $retired[$filename] = $now;
-            $changed = true;
+            if (!@unlink($path)) {
+                error_log(sprintf(
+                    'UI Branding: managed upload "%s" could not be removed during the 12.1.0 clean start.',
+                    $filename,
+                ));
+            }
         }
-
-        if ($changed) {
-            ConfigurationStorage::saveRetiredUploads($retired);
-        }
-    }
-
-    /**
-     * Queue unselected plugin images and delete files whose immutable cache
-     * retention window has expired. Active SQL selectors are checked under LOCK_EX.
-     *
-     * @param int|null $now Optional clock value for deterministic regression tests.
-     */
-    public static function cleanupRetiredUploads(?int $now = null): int
-    {
-        $now ??= time();
-        if (!is_dir(self::UPLOADS_DIR) || !is_readable(self::UPLOADS_DIR)) {
-            return 0;
-        }
-
-        $lock = self::acquireResourceFingerprintLock(LOCK_EX);
-
-        $deleted = 0;
-        $cleanupFailed = false;
-        try {
-            $active = [];
-            foreach (self::readResourceFingerprintManifest() as $entry) {
-                $active[$entry['file']] = true;
-            }
-
-            $retired = ConfigurationStorage::loadRetiredUploads();
-            $changed = false;
-            $entries = @scandir(self::UPLOADS_DIR);
-            if (!is_array($entries)) {
-                throw new \RuntimeException('Unable to scan uploads directory during retired image cleanup.');
-            }
-
-            foreach ($entries as $filename) {
-                if (
-                    $filename === '.'
-                    || $filename === '..'
-                    || !self::isManagedUploadFilename($filename)
-                ) {
-                    continue;
-                }
-
-                $path = self::UPLOADS_DIR . '/' . $filename;
-                if (is_link($path) || !is_file($path)) {
-                    continue;
-                }
-
-                if (isset($active[$filename])) {
-                    if (isset($retired[$filename])) {
-                        unset($retired[$filename]);
-                        $changed = true;
-                    }
-                    continue;
-                }
-
-                if (!isset($retired[$filename])) {
-                    $retired[$filename] = $now;
-                    $changed = true;
-                    continue;
-                }
-
-                if ($retired[$filename] > $now - self::UPLOAD_RETENTION_SECONDS) {
-                    continue;
-                }
-
-                if (@unlink($path)) {
-                    unset($retired[$filename]);
-                    $changed = true;
-                    $deleted++;
-                } else {
-                    error_log(sprintf('UI Branding: retired upload "%s" could not be deleted; cleanup will retry.', $filename));
-                    $cleanupFailed = true;
-                }
-            }
-
-            foreach ($retired as $filename => $_retiredAt) {
-                $path = self::UPLOADS_DIR . '/' . $filename;
-                if (isset($active[$filename]) || !self::isManagedUploadFilename($filename) || !is_file($path) || is_link($path)) {
-                    unset($retired[$filename]);
-                    $changed = true;
-                }
-            }
-
-            if ($changed) {
-                ConfigurationStorage::saveRetiredUploads($retired);
-            }
-            if ($cleanupFailed) {
-                throw new \RuntimeException('One or more retired UI Branding images could not be deleted.');
-            }
-        } finally {
-            self::releaseResourceFingerprintLock($lock);
-            self::resetCache();
-        }
-
-        return $deleted;
     }
 
     /**
@@ -874,11 +772,14 @@ final class BrandManager
         self::ensureDir(self::FILES_DIR);
         self::ensureDir(self::UPLOADS_DIR);
 
-        // Serialize the reset with upload readers/writers. Preferences and
-        // selectors start clean; existing uploaded bytes are left untouched.
+        // Reset and clean old plugin-managed images only the first time 12.1.0
+        // is installed. Later activations must retain images selected by admins.
         $lock = self::acquireResourceFingerprintLock(LOCK_EX);
         try {
-            ConfigurationStorage::resetSettingsForBreakingRelease();
+            $wasReset = ConfigurationStorage::resetSettingsForBreakingRelease();
+            if ($wasReset) {
+                self::removeManagedUploads();
+            }
             self::removeLegacySettingsFile();
             self::removeLegacyResourceMetadataFiles();
         } finally {
@@ -886,12 +787,6 @@ final class BrandManager
         }
 
         self::resetCache();
-        try {
-            self::cleanupRetiredUploads();
-        } catch (\Throwable $exception) {
-            // Cleanup must never block activation; the daily automatic action retries.
-            error_log('UI Branding: initial retired-upload scan was skipped: ' . $exception->getMessage());
-        }
     }
 
     public function uninstall(): void
@@ -987,14 +882,6 @@ final class BrandManager
             }
 
             self::writeConfigFile($normalized);
-            if ($stagedFingerprints !== []) {
-                try {
-                    self::recordReplacedUploads($previousFingerprintManifest, $manifest);
-                } catch (\Throwable $retirementException) {
-                    // The scheduled task can safely discover this orphan later.
-                    error_log('UI Branding: unable to queue replaced uploads for cleanup: ' . $retirementException->getMessage());
-                }
-            }
         } catch (\Throwable $exception) {
             if ($fingerprintManifestUpdated) {
                 try {
