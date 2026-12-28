@@ -22,7 +22,9 @@ define('GLPI_ROOT', true);
 define('GLPI_PLUGIN_DOC_DIR', sys_get_temp_dir() . '/mod-upload-size-limits');
 
 require __DIR__ . '/fixtures/UploadedFile.php';
-require dirname(__DIR__) . '/src/BrandManager.php';
+require_once __DIR__ . '/fixtures/GlpiTestEnvironment.php';
+
+plugin_mod_install();
 
 $expected = [
     'background' => [5 * 1024 * 1024, 'jpg'],

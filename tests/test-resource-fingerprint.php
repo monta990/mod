@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use GlpiPlugin\Mod\BrandManager;
+use GlpiPlugin\Mod\ConfigurationStorage;
 
 if (!class_exists(Plugin::class, false)) {
     class Plugin
@@ -48,10 +49,12 @@ $lockPath = $testRoot . '/mod/resource-fingerprints.lock';
 
 define('GLPI_ROOT', true);
 define('GLPI_PLUGIN_DOC_DIR', $testRoot);
-define('PLUGIN_MOD_VERSION', '12.0.7');
+define('PLUGIN_MOD_VERSION', '12.1.0');
 
 require __DIR__ . '/fixtures/UploadedFile.php';
-require dirname(__DIR__) . '/src/BrandManager.php';
+require_once __DIR__ . '/fixtures/GlpiTestEnvironment.php';
+
+plugin_mod_install();
 
 $makeChunk = static function (string $type, string $data): string {
     $payload = $type . $data;
@@ -107,7 +110,7 @@ try {
     $firstMtime = filemtime($firstLogoPath);
     $firstExpectedHash = hash('sha256', $firstImage);
     $firstFingerprint = BrandManager::getResourceFingerprint('logo_s');
-    $firstManifest = json_decode((string) file_get_contents($manifestPath), true);
+    $firstManifest = ConfigurationStorage::loadResourceManifest();
 
     if (
         $firstFingerprint !== $firstExpectedHash
@@ -121,28 +124,24 @@ try {
 
     // A process-local settings cache must not overwrite a newer configuration
     // committed by another PHP worker before this partial save.
-    $settingsPath = dirname($manifestPath) . '/settings.ini';
     BrandManager::getConfiguration();
     $externalTitle = 'External concurrent title';
-    $externalSettings = "title=\"" . $externalTitle . "\"\n"
-        . "login=\"0\"\n"
-        . "theme_logos=\"0\"\n"
-        . "show_logos=\"1\"\n"
-        . "favicon=\"0\"\n";
-    if (file_put_contents($settingsPath, $externalSettings) === false) {
-        throw new RuntimeException('Unable to simulate a concurrent settings update.');
-    }
+    Config::setConfigurationValues('mod', [
+        'title' => $externalTitle,
+        'login' => '0',
+        'theme_logos' => '0',
+        'show_logos' => '1',
+        'favicon' => '0',
+    ]);
     $manager->saveConfiguration(['favicon' => '1']);
     if (BrandManager::getCurrentTitle() !== $externalTitle) {
         throw new RuntimeException('A partial settings save overwrote a newer title from disk.');
     }
 
-    // Published metadata must remain readable by the web-server account even
-    // when the CLI process that created it runs as a different privileged user.
-    clearstatcache(true, $manifestPath);
-    $manifestPermissions = fileperms($manifestPath);
-    if (!is_int($manifestPermissions) || (($manifestPermissions & 0777) !== 0644)) {
-        throw new RuntimeException('The resource fingerprint manifest is not group/world-readable.');
+    // Resource metadata is stored in SQL and must be available across workers.
+    $storedRows = ConfigurationStorage::loadResourceManifest();
+    if (($storedRows['logo_s']['sha256'] ?? null) !== $firstExpectedHash) {
+        throw new RuntimeException('The first resource selector was not persisted in SQL.');
     }
 
     // A lock file pre-created as root may be unwritable by the web user.
@@ -191,7 +190,7 @@ try {
     $secondMtime = filemtime($secondLogoPath);
     $secondExpectedHash = hash('sha256', $secondImage);
     $secondFingerprint = BrandManager::getResourceFingerprint('logo_s');
-    $secondManifest = json_decode((string) file_get_contents($manifestPath), true);
+    $secondManifest = ConfigurationStorage::loadResourceManifest();
 
     if (
         $firstSize !== $secondSize
@@ -203,107 +202,105 @@ try {
         || @hash_file('sha256', $firstLogoPath) !== $firstExpectedHash
         || !is_array($secondManifest)
         || ($secondManifest['logo_s']['sha256'] ?? null) !== $secondExpectedHash
+        || !isset(ConfigurationStorage::loadRetiredUploads()[basename($firstLogoPath)])
     ) {
         throw new RuntimeException('Same-size, same-mtime uploads did not update the persisted fingerprint.');
     }
 
-    // Existing uploads from older plugin versions have no metadata yet.
-    // They are fingerprinted once and migrated into the manifest on demand.
+    // Old JSON selectors and unversioned upload filenames are not read or activated.
     $legacyImage = $makePng('legacy', 100, 55);
     $legacyPath = $uploadDir . '/sample-logo-horizontal.png';
     if (file_put_contents($legacyPath, $legacyImage) === false) {
-        throw new RuntimeException('Unable to create a legacy upload fixture.');
+        throw new RuntimeException('Unable to create an unselected legacy upload fixture.');
     }
-
-    $legacyExpectedHash = hash('sha256', $legacyImage);
-    $legacyVersionedFilename = 'sample-logo-horizontal.' . $legacyExpectedHash . '.png';
-    $legacyVersionedPath = $uploadDir . '/' . $legacyVersionedFilename;
-
-    // Read-only operation must continue serving the intact legacy image without
-    // creating a versioned copy or changing the manifest.
-    $readOnlyMethod = new ReflectionMethod(BrandManager::class, 'getReadOnlyResourceSnapshot');
-    $readOnlySnapshot = $readOnlyMethod->invoke(null, 'logo_m');
-    if (
-        !is_array($readOnlySnapshot)
-        || ($readOnlySnapshot['file'] ?? null) !== $legacyPath
-        || ($readOnlySnapshot['fingerprint'] ?? null) !== $legacyExpectedHash
-        || is_file($legacyVersionedPath)
-    ) {
-        throw new RuntimeException('Read-only asset resolution did not serve the legacy upload without migration.');
-    }
-
-    // A migration interrupted by a failed copy may leave a partial deterministic
-    // destination from older plugin code. The next migration must replace it.
-    if (file_put_contents($legacyVersionedPath, 'partial-copy') === false) {
-        throw new RuntimeException('Unable to create the interrupted migration fixture.');
-    }
-
-    // Exercise the actual no-lock fallback when the data directory is not writable.
-    // Root bypasses POSIX mode bits, so the integration check is limited to non-root CI.
-    if (function_exists('posix_geteuid') && posix_geteuid() !== 0) {
-        if (is_file($lockPath) && !unlink($lockPath)) {
-            throw new RuntimeException('Unable to remove the lock fixture.');
-        }
-
-        $dataDirectory = dirname($manifestPath);
-        if (!chmod($dataDirectory, 0555)) {
-            throw new RuntimeException('Unable to make the plugin data directory read-only.');
-        }
-
-        try {
-            $resetCache = new ReflectionMethod(BrandManager::class, 'resetCache');
-            $resetCache->invoke(null);
-            $fallbackSnapshot = BrandManager::getResourceSnapshot('logo_m');
-            if (
-                !is_array($fallbackSnapshot)
-                || ($fallbackSnapshot['file'] ?? null) !== $legacyPath
-                || ($fallbackSnapshot['fingerprint'] ?? null) !== $legacyExpectedHash
-                || is_file($lockPath)
-            ) {
-                throw new RuntimeException('Assets were unavailable when the lock file could not be created.');
-            }
-        } finally {
-            chmod($dataDirectory, 0755);
-        }
-    }
+    $legacyHash = hash('sha256', $legacyImage);
+    file_put_contents($manifestPath, json_encode([
+        'logo_m' => [
+            'sha256' => $legacyHash,
+            'size' => strlen($legacyImage),
+            'mtime' => (int) filemtime($legacyPath),
+            'file' => basename($legacyPath),
+        ],
+    ], JSON_THROW_ON_ERROR));
 
     $resetCache = new ReflectionMethod(BrandManager::class, 'resetCache');
     $resetCache->invoke(null);
-
-    $legacyFingerprint = BrandManager::getResourceFingerprint('logo_m');
-    $migratedPath = BrandManager::getCurrentResourceFile('logo_m');
-    $migratedManifest = json_decode((string) file_get_contents($manifestPath), true);
-
-    if (
-        $legacyFingerprint !== $legacyExpectedHash
-        || !is_array($migratedManifest)
-        || ($migratedManifest['logo_m']['sha256'] ?? null) !== $legacyExpectedHash
-        || !is_string($migratedPath)
-        || ($migratedManifest['logo_m']['file'] ?? null) !== basename($migratedPath)
-        || $migratedPath === $legacyPath
-        || @hash_file('sha256', $legacyVersionedPath) !== $legacyExpectedHash
-    ) {
-        throw new RuntimeException('A legacy upload was not lazily migrated into the fingerprint manifest.');
+    $bundledDefault = BrandManager::getResourceDir() . '/sample-logo-horizontal.png';
+    $snapshot = BrandManager::getResourceSnapshot('logo_m');
+    if (!is_array($snapshot) || ($snapshot['file'] ?? null) !== $bundledDefault) {
+        throw new RuntimeException('The runtime selected a legacy JSON entry or an unversioned upload.');
     }
 
-    $leftoverMigrationFiles = glob($uploadDir . '/.resource-migration-*') ?: [];
-    if ($leftoverMigrationFiles !== []) {
-        throw new RuntimeException('A legacy migration left temporary files behind.');
+    $selectedBytes = $makePng('SQL-selected', 100, 55);
+    $selectedHash = hash('sha256', $selectedBytes);
+    $selectedFilename = 'sample-logo-horizontal.' . $selectedHash . '.png';
+    $selectedPath = $uploadDir . '/' . $selectedFilename;
+    if (file_put_contents($selectedPath, $selectedBytes) === false) {
+        throw new RuntimeException('Unable to create the SQL-selected image fixture.');
+    }
+    clearstatcache(true, $selectedPath);
+    $selectedSize = filesize($selectedPath);
+    $selectedMtime = filemtime($selectedPath);
+    if (!is_int($selectedSize) || !is_int($selectedMtime)) {
+        throw new RuntimeException('Unable to inspect SQL-selected image metadata.');
+    }
+    ConfigurationStorage::saveResourceManifest([
+        'logo_m' => [
+            'sha256' => $selectedHash,
+            'size' => $selectedSize,
+            'mtime' => $selectedMtime,
+            'file' => $selectedFilename,
+        ],
+    ]);
+    // Simulate an external SQL writer; BrandManager upload saves invalidate this cache themselves.
+    $resetCache->invoke(null);
+
+    $readOnlyMethod = new ReflectionMethod(BrandManager::class, 'getReadOnlyResourceSnapshot');
+    $readOnly = $readOnlyMethod->invoke(null, 'logo_m');
+    if (!is_array($readOnly) || ($readOnly['file'] ?? null) !== $selectedPath) {
+        throw new RuntimeException('The read-only selector path did not use SQL metadata.');
     }
 
-    // tempnam through a symlink must resolve to the canonical upload directory.
-    if (function_exists('symlink')) {
-        $canonical = $testRoot . '/canonical-uploads';
-        $alias = $testRoot . '/uploads-alias';
-        if (mkdir($canonical, 0755) && @symlink($canonical, $alias)) {
-            $temporary = tempnam($alias, '.resource-migration-');
-            if ($temporary === false || realpath(dirname($temporary)) !== realpath($canonical)) {
-                throw new RuntimeException('Symlinked upload path was not canonicalized.');
-            }
-            @unlink($temporary);
-            @unlink($alias);
-            @rmdir($canonical);
+    if (function_exists('posix_geteuid') && posix_geteuid() !== 0) {
+        if (is_file($lockPath) && !unlink($lockPath)) {
+            throw new RuntimeException('Unable to remove the resource lock fixture.');
         }
+        $dataDir = dirname($manifestPath);
+        if (!chmod($dataDir, 0555)) {
+            throw new RuntimeException('Unable to make the test data directory read-only.');
+        }
+        try {
+            $resetCache->invoke(null);
+            $noLock = BrandManager::getResourceSnapshot('logo_m');
+            if (!is_array($noLock) || ($noLock['file'] ?? null) !== $selectedPath || is_file($lockPath)) {
+                throw new RuntimeException('The no-lock fallback did not honor the active SQL selector.');
+            }
+        } finally {
+            chmod($dataDir, 0755);
+        }
+    }
+
+    $resetCache->invoke(null);
+    if (BrandManager::getResourceFingerprint('logo_m') !== $selectedHash) {
+        throw new RuntimeException('The active SQL selector was not returned after lock recovery.');
+    }
+
+    // Different resource lookups share one SQL manifest read during this request.
+    $resetCache->invoke(null);
+    $manifestReadsBefore = $DB->resourceManifestReadCount;
+    BrandManager::getResourceSnapshot('logo_m');
+    BrandManager::getResourceSnapshot('logo_s');
+    BrandManager::getResourceSnapshot('favicon');
+    if ($DB->resourceManifestReadCount !== $manifestReadsBefore + 1) {
+        throw new RuntimeException('Resource snapshots did not reuse the request-local SQL manifest cache.');
+    }
+
+    // Resetting the request cache forces the next lookup to read SQL again.
+    $resetCache->invoke(null);
+    $manifestReadsBefore = $DB->resourceManifestReadCount;
+    BrandManager::getResourceSnapshot('logo_m');
+    if ($DB->resourceManifestReadCount !== $manifestReadsBefore + 1) {
+        throw new RuntimeException('The SQL manifest cache was not invalidated by resetCache().');
     }
 } finally {
     if (is_dir($testRoot)) {

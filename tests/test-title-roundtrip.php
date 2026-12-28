@@ -9,7 +9,9 @@ $testRoot = sys_get_temp_dir() . '/mod-title-' . bin2hex(random_bytes(6));
 define('GLPI_ROOT', true);
 define('GLPI_PLUGIN_DOC_DIR', $testRoot);
 
-require dirname(__DIR__) . '/src/BrandManager.php';
+require_once __DIR__ . '/fixtures/GlpiTestEnvironment.php';
+
+plugin_mod_install();
 
 $title = 'Mesa "TI" C:\\soporte \\"x\\"';
 $write = new ReflectionMethod(BrandManager::class, 'writeConfigFile');
@@ -23,8 +25,6 @@ for ($save = 1; $save <= 3; $save++) {
     $write->invoke(null, ['title' => $read]);
 }
 
-unlink($testRoot . '/mod/settings.ini');
-rmdir($testRoot . '/mod');
-rmdir($testRoot);
+Toolbox::deleteDir($testRoot);
 
 echo "Title round-trip test passed.\n";

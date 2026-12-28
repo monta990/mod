@@ -94,6 +94,10 @@ if [[ "$(unzip -Z1 "$TEMP_ARCHIVE" | grep -cx 'mod/LICENSE.txt')" -ne 1 ]]; then
     echo "The release archive must contain exactly one mod/LICENSE.txt." >&2
     exit 1
 fi
+if unzip -Z1 "$TEMP_ARCHIVE" | grep -Eq '(^|/)(settings|modifiers)\.ini$'; then
+    echo "Retired INI configuration files must not be included in the installation ZIP." >&2
+    exit 1
+fi
 if unzip -Z1 "$TEMP_ARCHIVE" | grep -Eq '^mod/(scripts|tests|\.github|\.git|vendor)/'; then
     echo "Development tooling must not be included in the plugin ZIP." >&2
     exit 1
@@ -118,7 +122,8 @@ for required in \
     mod/resources/images/sample-logo-login.png \
     mod/locales/es_MX.mo \
     mod/README.md \
-    mod/TESTING.md; do
+    mod/TESTING.md \
+    mod/logo.png; do
     if ! unzip -Z1 "$TEMP_ARCHIVE" | grep -Fqx "$required"; then
         echo "Generated ZIP is missing required file: $required" >&2
         exit 1

@@ -10,9 +10,9 @@
 use Glpi\Plugin\Hooks;
 use GlpiPlugin\Mod\BrandingHooks;
 
-const PLUGIN_MOD_VERSION = '12.0.7';
+const PLUGIN_MOD_VERSION = '12.1.0';
 const PLUGIN_MOD_MIN_GLPI_VERSION = '12.0.0';
-const PLUGIN_MOD_MAX_GLPI_VERSION = '12.1.0';
+const PLUGIN_MOD_MAX_GLPI_VERSION = '13.0.0';
 
 /**
  * Initialize UI Branding.
