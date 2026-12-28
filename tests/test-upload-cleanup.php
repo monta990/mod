@@ -29,7 +29,8 @@ $expect(
         && !str_contains($brandManager, 'recordReplacedUploads')
         && !str_contains($storage, 'RETIRED_UPLOADS_KEY')
         && !str_contains($hook, 'CronTask::register')
-        && !str_contains($hook, 'UploadCleanupTask'),
+        && !str_contains($hook, 'CronTask::unregister')
+        && !str_contains($hook, 'use GlpiPlugin\\Mod\\UploadCleanupTask'),
     'Managed uploads must be removed only during the one-time clean start; no runtime cleanup task or queue may remain.',
 );
 
