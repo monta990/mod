@@ -66,7 +66,7 @@ Before testing an update, back up the database and `GLPI_PLUGIN_DOC_DIR/mod/`. R
 Perform these checks with disposable test files:
 
 - [ ] Reject a non-PNG file in a logo field.
-- [ ] Reject a PNG below the corresponding minimum dimensions.
+- [ ] Submit a PNG below the corresponding minimum dimensions through its configuration form field; confirm validation rejects it and no previously selected resource is replaced.
 - [ ] Reject a non-JPEG file in the background field.
 - [ ] Reject a background below 1920×1080.
 - [ ] Reject a malformed ICO or one without a valid embedded image.
@@ -76,7 +76,6 @@ Perform these checks with disposable test files:
 - [ ] Cause a settings save to fail after at least one key has been written and confirm every preference change is rolled back.
 - [ ] Confirm errors are logged and the configuration page remains usable.
 
-A file below a minimum may also be placed in the persistent upload directory to verify legacy fallback behavior: it must remain on disk, while the bundled default is served.
 
 ## 5. Upgrade and data preservation
 
@@ -85,7 +84,7 @@ Use a disposable test copy of a previous 12.0.x installation containing `setting
 - [ ] Update the plugin without uninstalling it.
 - [ ] Confirm all UI Branding preferences are reset to the built-in defaults.
 - [ ] Confirm `settings.ini` values are not imported into `glpi_configs`.
-- [ ] Confirm the obsolete `settings.ini` file is deleted after the SQL reset marker is committed.
+- [ ] Confirm the plugin attempts to delete `settings.ini` after the SQL reset commits. Simulate a deletion failure and verify activation/update still succeeds, a warning is logged, and the leftover file is never read.
 - [ ] Confirm the `settings_reset_version` marker is set to `12.1.0-clean-start`
 - [ ] Confirm the former `settings_migrated` and `resource_manifest_migrated` markers are removed.
 - [ ] Confirm `glpi_plugin_mod_resources` exists and contains no selectors after the 12.1.0 reset, even when legacy JSON files contain valid entries.
@@ -96,7 +95,7 @@ Use a disposable test copy of a previous 12.0.x installation containing `setting
 - [ ] Confirm bundled defaults are selected after the update and the administrator must upload again any custom image they want to use.
 - [ ] Confirm `modifiers.ini` is absent from the source and installation package; PHP defaults are used on a clean installation.
 
-The automated regression suite runs against MariaDB in CI. It verifies the one-time breaking reset, transactional settings writes, SQL selector clearing, JSON non-import, reactivation idempotency, SQL resource-selector round-trips, rejection of unsafe metadata and preservation-without-auto-selection of old upload files.
+The automated regression suite runs against MariaDB in CI. It verifies the one-time breaking reset, rollback after an injected mid-reset failure, transactional settings writes, SQL selector clearing, JSON non-import, best-effort INI cleanup, reactivation idempotency, SQL resource-selector round-trips, rejection of unsafe metadata and preservation-without-auto-selection of old upload files.
 
 ## 6. HTTP, caching and version-check behavior
 

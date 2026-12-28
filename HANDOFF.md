@@ -13,7 +13,7 @@
 
 - The active preferences are stored only in GLPI's `glpi_configs` table under context `mod`.
 - Updating to 12.1.0 resets the Page Title and branding feature toggles to built-in defaults. This intentionally requires administrators to re-enter their preferences.
-- The former `settings.ini` file is not imported. Once the reset marker is committed, the old file is deleted.
+- The former `settings.ini` file is not imported. After the reset marker commits, deletion is attempted on a best-effort basis; failures are logged and activation continues with the inert file left unread.
 - The former `modifiers.ini` defaults file is removed; the default values are declared in `ConfigurationStorage`.
 - The reset marker is `settings_reset_version=12.1.0-clean-start`. It is separate from the plugin schema version so reactivation and subsequent updates do not reset preferences again.
 - The previous `settings_migrated` marker and INI import routine are removed.
@@ -47,7 +47,7 @@
 
 - Run PHP syntax, PHPStan/Psalm, Twig, JavaScript, gettext, MariaDB and security workflows on the updated commit.
 - Verify the SQL tests prove the first install/update resets all five preference fields, clears selector rows and that a second install/activation preserves settings saved afterward.
-- Verify the upgrade test deletes `settings.ini` and obsolete JSON manifests, ignores old selector data, retains uploaded bytes without auto-selecting them, and does not overwrite current files.
+- Verify the upgrade test proves an undeletable `settings.ini` does not block activation, obsolete JSON manifests are retired, old selectors are ignored, uploaded bytes remain unselected, and current files are not overwritten.
 - Install the exact `mod-12.1.0.zip` on a disposable GLPI 12.0.x instance upgraded from 12.0.x and on a clean GLPI 12.x instance.
 - Confirm the administrator can re-enter settings and retained image previews render correctly.
 - Do not merge solely because the ZIP builds; complete the staging acceptance checklist first.

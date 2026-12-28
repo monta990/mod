@@ -13,6 +13,7 @@ if (!mkdir($testRoot, 0750, true)) {
 define('GLPI_ROOT', true);
 define('GLPI_PLUGIN_DOC_DIR', $testRoot);
 require_once __DIR__ . '/fixtures/GlpiTestEnvironment.php';
+require_once __DIR__ . '/fixtures/LegacySettingsUnlinkFailure.php';
 
 $uploads = $testRoot . '/mod/uploads';
 if (!mkdir($uploads, 0750, true)) {
@@ -60,8 +61,11 @@ Config::setConfigurationValues('mod', [
 if (!plugin_mod_install()) {
     throw new RuntimeException('The GLPI install/update hook failed.');
 }
-if (is_file($settingsPath)) {
-    throw new RuntimeException('The obsolete settings.ini was not removed.');
+if (
+    !is_file($settingsPath)
+    || file_get_contents($settingsPath) !== "title=\"Old title\"\nlogin=\"1\"\n"
+) {
+    throw new RuntimeException('A simulated settings.ini deletion failure should leave the inert file untouched.');
 }
 foreach ($jsonPaths as $path) {
     if (is_file($path)) {

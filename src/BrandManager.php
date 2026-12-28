@@ -650,20 +650,18 @@ final class BrandManager
     }
 
     /**
-     * Remove the retired INI file after SQL defaults and the one-time reset
-     * marker have been committed successfully.
+     * Retire the former INI file without making activation depend on filesystem
+     * cleanup. This release never reads the file, so a failed deletion is safe.
      */
     private static function removeLegacySettingsFile(): void
     {
         $legacyPath = self::FILES_DIR . '/settings.ini';
         if (is_file($legacyPath) && !@unlink($legacyPath)) {
-            throw new \RuntimeException(__(
-                'Unable to remove the obsolete UI Branding settings.ini file. Grant the GLPI PHP process permission to delete it and retry the plugin update.',
-                'mod',
-            ));
+            error_log(
+                'UI Branding: obsolete settings.ini could not be removed; it is ignored by this release.',
+            );
         }
     }
-
     /**
      * Retire JSON selector metadata without reading it. Cleanup is best effort
      * for installations with restrictive filesystem ACLs.

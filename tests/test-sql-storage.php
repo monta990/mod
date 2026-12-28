@@ -119,17 +119,57 @@ if (
     throw new RuntimeException('Reactivation altered SQL settings or selectors, or retained obsolete JSON metadata.');
 }
 
-// A missing reset marker simulates an interrupted first-time update.
+// An injected mid-reset failure must restore the previous settings, selector rows and marker.
+$preResetSettings = [
+    'title' => 'Before interrupted reset',
+    'login' => '1',
+    'theme_logos' => '1',
+    'show_logos' => '1',
+    'favicon' => '1',
+];
+Config::setConfigurationValues('mod', $preResetSettings);
+$preResetBytes = 'selector retained after rollback';
+$preResetHash = hash('sha256', $preResetBytes);
+$preResetManifest = [
+    'logo_m' => [
+        'sha256' => $preResetHash,
+        'size' => strlen($preResetBytes),
+        'mtime' => 1700000002,
+        'file' => 'rollback-fixture.' . $preResetHash . '.png',
+    ],
+];
+ConfigurationStorage::saveResourceManifest($preResetManifest);
 Config::deleteConfigurationValues('mod', [ConfigurationStorage::SETTINGS_RESET_VERSION_KEY]);
-Config::setConfigurationValues('mod', ['title' => 'Pending reset title']);
+
+Config::$failOnSetName = 'theme_logos';
+$resetFailed = false;
+try {
+    plugin_mod_install();
+} catch (RuntimeException $exception) {
+    $resetFailed = str_contains($exception->getMessage(), 'Injected Config write failure for theme_logos');
+} finally {
+    Config::$failOnSetName = null;
+}
+if (
+    !$resetFailed
+    || ConfigurationStorage::load() !== $preResetSettings
+    || ConfigurationStorage::loadResourceManifest() !== $preResetManifest
+    || Config::getConfigurationValue('mod', ConfigurationStorage::SETTINGS_RESET_VERSION_KEY) !== null
+) {
+    throw new RuntimeException('A failed one-time reset did not roll back settings, selectors and the reset marker together.');
+}
+
+// Retrying after the injected failure must complete the clean-start reset atomically.
 if (!plugin_mod_install()) {
     throw new RuntimeException('The simulated interrupted reset retry failed.');
 }
 if (
     ConfigurationStorage::load() !== ConfigurationStorage::DEFAULT_SETTINGS
     || ConfigurationStorage::loadResourceManifest() !== []
+    || Config::getConfigurationValue('mod', ConfigurationStorage::SETTINGS_RESET_VERSION_KEY)
+        !== ConfigurationStorage::SETTINGS_RESET_VERSION
 ) {
-    throw new RuntimeException('The one-time reset retry did not clear old SQL selector rows.');
+    throw new RuntimeException('The one-time reset retry did not clear old SQL selector rows and set its marker.');
 }
 
 Toolbox::deleteDir($testRoot);

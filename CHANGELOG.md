@@ -13,7 +13,7 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 ### Breaking changes
 
 - **Preference reset** — upgrading to 12.1.0 resets the Page Title and all branding feature toggles to their defaults. Administrators must configure those settings again after updating.
-- **Retire settings.ini** — values from the former INI file are deliberately not imported. After the SQL defaults and one-time reset marker are committed, the old `GLPI_PLUGIN_DOC_DIR/mod/settings.ini` file is deleted. The plugin no longer creates, reads or writes settings.ini.
+- **Retire settings.ini** — values from the former INI file are deliberately not imported. After the SQL defaults and one-time reset marker are committed, deletion of `GLPI_PLUGIN_DOC_DIR/mod/settings.ini` is attempted on a best-effort basis. A deletion failure is logged but does not block activation; the leftover file is never read. The plugin no longer creates or writes settings.ini.
 - **Remove modifiers.ini** — built-in defaults now live in the SQL storage component; no INI defaults file is shipped or read. Legacy JSON selector manifests are also retired and never imported or used for recovery.
 
 ### Added

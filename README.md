@@ -23,7 +23,7 @@ The plugin targets **GLPI 12.x** and uses GLPI's native plugin autoloader, Symfo
 > [!CAUTION]
 > ## BREAKING CHANGE — UI Branding 12.1.0
 >
-> Updating from 12.0.x to 12.1.0 **resets all UI Branding preferences to their default values**. Existing values from `settings.ini` are not imported. The obsolete file is deleted after the SQL reset succeeds.
+> Updating from 12.0.x to 12.1.0 **resets all UI Branding preferences to their default values**. Existing values from `settings.ini` are not imported. The plugin attempts to delete the obsolete file after the SQL reset succeeds; if filesystem permissions prevent deletion, the update continues and the leftover file remains inert because this release never reads it.
 >
 > After updating, open UI Branding configuration and enter the application title and enable the logo, background and favicon options again. Previously uploaded image files remain on disk, but their saved selectors are discarded and old filenames are not auto-selected. Re-upload the custom images you want to use after updating.
 >
@@ -74,15 +74,15 @@ This release has an intentional configuration reset. Do not uninstall the previo
 2. Replace the plugin code with the 12.1.0 package, keeping the plugin folder name `mod`.
 3. In GLPI, open **Setup → Plugins** and run the plugin **Update** action.
 4. Open UI Branding configuration and re-enter the Page Title and enable the desired branding options.
-5. Check the saved image previews. Previously uploaded logos, background and favicon files are retained; upload a replacement only when an asset is missing or you want to change it.
+5. Re-upload every custom logo, background and favicon you want to keep using. Previous upload bytes remain on disk, but their SQL selectors are deliberately cleared and the old files are not automatically selected.
 6. Clear the GLPI and browser caches if the old branding remains visible.
 
 During the update, the plugin:
 - Initializes the settings in GLPI's `glpi_configs` table under context `mod`, using default values.
 - Resets prior UI Branding preference values exactly once for 12.1.0. Reactivation and later updates do not repeat the reset.
-- Removes the obsolete `settings.ini` file after the SQL reset marker has been committed.
-- Imports valid legacy resource-selector metadata from `resource-fingerprints.json` into `glpi_plugin_mod_resources`, without replacing selectors already stored in SQL.
-- Copies recognized legacy upload filenames to the current neutral filenames when needed, without deleting their originals or overwriting newer files.
+- Attempts to remove the obsolete `settings.ini` file after the SQL reset marker has been committed. If deletion fails, the plugin logs the failure and continues; the file is never read by this release.
+- Does not read or import `resource-fingerprints.json`, `.backup` or `.previous`; the SQL resource-selector table starts empty.
+- Does not convert or discover legacy upload filenames. Existing upload bytes remain on disk, but administrators must upload again every custom image they want to use.
 
 **The old preferences are not restored.** The application title and feature toggles must be set again in the configuration page.
 
@@ -121,7 +121,7 @@ Uploads are validated before publication. If an upload fails validation, the exi
 
 ## Upgrade to 12.1.0 — breaking configuration reset
 
-Upgrading to 12.1.0 starts UI Branding configuration as if the plugin were installed for the first time. The Page Title, feature toggles and image selectors return to built-in defaults. Values from `settings.ini` and selectors from `resource-fingerprints.json` (including backup files) are never imported or recovered. Obsolete files are retired during installation; JSON cleanup is best-effort, but the 12.1.0 runtime never reads those files.
+Upgrading to 12.1.0 starts UI Branding configuration as if the plugin were installed for the first time. The Page Title, feature toggles and image selectors return to built-in defaults. Values from `settings.ini` and selectors from `resource-fingerprints.json` (including backup files) are never imported or recovered. Obsolete INI/JSON cleanup is best-effort. A file that cannot be deleted because of filesystem permissions is logged and left inert; the 12.1.0 runtime never reads those files.
 
 Previously uploaded image files remain physically stored under `GLPI_PLUGIN_DOC_DIR/mod/uploads/`, but their former selections are discarded. They are not automatically displayed or activated; upload the images you want to use again after updating.
 
