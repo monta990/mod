@@ -19,7 +19,7 @@ final class ConfigurationStorage
     public const SCHEMA_VERSION_KEY = 'schema_version';
 
     public const SETTINGS_RESET_VERSION_KEY = 'settings_reset_version';
-    public const SETTINGS_RESET_VERSION = '12.1.0-clean-start';
+    public const SETTINGS_RESET_VERSION = '12.1.0-clean-start-uploads';
     public const DEFAULT_SETTINGS = [
         'title'       => 'GLPI',
         'login'       => '0',
