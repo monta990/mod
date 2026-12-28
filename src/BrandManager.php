@@ -429,6 +429,9 @@ final class BrandManager
         if (!is_dir(self::UPLOADS_DIR) || !is_readable(self::UPLOADS_DIR)) {
             return 0;
         }
+        if ($onlyIfDue && !self::isUploadCleanupDue($now)) {
+            return 0;
+        }
 
         $lock = self::acquireResourceFingerprintLock(LOCK_EX);
 
@@ -523,12 +526,10 @@ final class BrandManager
      */
     private static function isUploadCleanupDue(int $now): bool
     {
-        $contents = @file_get_contents(self::UPLOAD_CLEANUP_MARKER);
-        $lastRun = is_string($contents) && ctype_digit(trim($contents))
-            ? (int) trim($contents)
-            : 0;
+        clearstatcache(true, self::UPLOAD_CLEANUP_MARKER);
+        $lastRun = @filemtime(self::UPLOAD_CLEANUP_MARKER);
 
-        return $lastRun <= 0 || $lastRun <= ($now - self::UPLOAD_CLEANUP_INTERVAL_SECONDS);
+        return !is_int($lastRun) || $lastRun <= ($now - self::UPLOAD_CLEANUP_INTERVAL_SECONDS);
     }
 
     /**
@@ -538,7 +539,8 @@ final class BrandManager
     {
         $temporaryMarker = self::UPLOAD_CLEANUP_MARKER . '.' . bin2hex(random_bytes(6)) . '.tmp';
         if (
-            @file_put_contents($temporaryMarker, (string) $now, LOCK_EX) === false
+            @file_put_contents($temporaryMarker, '', LOCK_EX) === false
+            || !@touch($temporaryMarker, $now)
             || !@rename($temporaryMarker, self::UPLOAD_CLEANUP_MARKER)
         ) {
             @unlink($temporaryMarker);
