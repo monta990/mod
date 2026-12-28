@@ -29,28 +29,28 @@
 
 ## Preserved behavior
 
-- Existing administrator image files remain on disk but are not automatically selected.
+- On the first 12.1.0 clean-start only, UI Branding deletes its own legacy and content-addressed image files from `uploads/`; unrelated files, symlinks and staging directories are preserved. Later activations and normal updates do not repeat the cleanup.
 - No legacy filename conversion or JSON selector migration/recovery runs during installation.
 - The 12.1.0 reset clears any resource-selector rows present in SQL as part of the same transaction as the preference reset.
 - Unrelated files in the persistent plugin directory remain untouched.
 - Upload validation, staging, immutable publication, locking, SHA-256 verification, ETags, conditional requests and CSP-safe previews remain in place.
 - Resource lookups reuse a validated SQL manifest snapshot for the current PHP request. `saveConfiguration()` deliberately reads SQL directly after acquiring `LOCK_EX` and clears request caches after publication.
-- A daily GLPI automatic action queues unselected managed images and deletes them only after 372 days from retirement (one-year immutable-cache lifetime plus a seven-day grace period). The initial scan runs after the clean reset and replacements are queued when selectors change; cleanup checks current SQL selectors under `LOCK_EX`, ignores symlinks, staging folders and unrelated files, and never bases expiry on filemtime. Uninstall removes both the task and queue.
+- No image cleanup task or runtime sweep is registered. The one-time reset removes previously managed uploads; content-addressed files created later are retained to avoid interfering with in-flight asset responses.
 
 ## Documentation and release
 
 - `README.md` has a new centered logo, compatibility badges, feature overview and explicit 12.1.0 breaking-change notice.
 - `logo.png` is generated from the tracked SVG master by `scripts/generate-assets.py` and included in the install ZIP beside README.md.
 - `CHANGELOG.md` documents the preference reset, retired INI files and SQL architecture.
-- `TESTING.md` covers the clean-start reset, re-upload requirement, SQL-only selector behavior, transaction rollback, idempotent reactivation, request-local manifest caching and the 372-day scheduled upload cleanup.
+- `TESTING.md` covers the clean-start reset, re-upload requirement, SQL-only selector behavior, transaction rollback, idempotent reactivation, request-local manifest caching and one-time managed-upload cleanup.
 - `scripts/package.sh` verifies `mod/logo.png` is present and rejects retired INI files from the ZIP.
 
 ## Validation required
 
 - Run PHP syntax, PHPStan/Psalm, Twig, JavaScript, gettext, MariaDB and security workflows on the updated commit.
 - Verify the SQL tests prove the first install/update resets all five preference fields, clears selector rows and that a second install/activation preserves settings saved afterward.
-- Verify the daily automatic action queues orphaned resources at retirement time and removes them only after the 372-day cache grace period, independently of filemtime.
-- Verify the upgrade test proves an undeletable `settings.ini` does not block activation, obsolete JSON manifests are retired, old selectors are ignored, uploaded bytes remain unselected, and current files are not overwritten.
+- Verify the first 12.1.0 reset deletes all plugin-managed uploads, preserves unrelated files and staging directories, and a second install/activation leaves newly uploaded assets untouched.
+- Verify the upgrade test proves an undeletable `settings.ini` does not block activation, obsolete JSON manifests are retired, old selectors are ignored, managed upload bytes are removed only on the first reset, unrelated files are retained, and current user uploads are not removed on reactivation.
 - Install the exact `mod-12.1.0.zip` on a disposable GLPI 12.0.x instance upgraded from 12.0.x and on a clean GLPI 12.x instance.
-- Confirm the administrator can re-enter settings and retained image previews render correctly.
+- Confirm the administrator can re-enter settings and newly uploaded image previews render correctly.
 - Do not merge solely because the ZIP builds; complete the staging acceptance checklist first.
