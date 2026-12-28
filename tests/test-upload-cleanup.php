@@ -110,6 +110,8 @@ try {
     if (!is_int($activeSize) || !is_int($activeMtime)) {
         throw new RuntimeException('Unable to inspect the active cleanup fixture.');
     }
+    // Prime a stale request-local manifest before an external SQL writer publishes the active selector.
+    BrandManager::getResourceSnapshot('logo_m');
     ConfigurationStorage::saveResourceManifest([
         'logo_m' => [
             'sha256' => $activeHash,
@@ -122,7 +124,7 @@ try {
     $retiredAt = [
         $activeFilename => $now - BrandManager::UPLOAD_RETENTION_SECONDS - 100,
         $expiredFilename => $now - BrandManager::UPLOAD_RETENTION_SECONDS - 10,
-        $recentFilename => $now - BrandManager::UPLOAD_RETENTION_SECONDS + 10,
+        $recentFilename => $now - BrandManager::UPLOAD_RETENTION_SECONDS + 600,
     ];
     ConfigurationStorage::saveRetiredUploads($retiredAt);
 
