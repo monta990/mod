@@ -222,6 +222,36 @@ try {
         throw new RuntimeException('Same-size, same-mtime uploads did not update the persisted fingerprint.');
     }
 
+    // The superseded immutable file remains readable during the cache grace period.
+    if (!is_file($firstLogoPath) || @hash_file('sha256', $firstLogoPath) !== $firstExpectedHash) {
+        throw new RuntimeException('A replaced immutable asset was removed before its retention period elapsed.');
+    }
+
+    // The cleanup routine deletes only old, unreferenced content-addressed assets.
+    $cleanup = new ReflectionMethod(BrandManager::class, 'cleanupOrphanedUploadsLocked');
+    $oldOrphanBytes = $makePng('expired orphan');
+    $oldOrphanHash = hash('sha256', $oldOrphanBytes);
+    $oldOrphanFilename = 'sample-logo-mark.' . $oldOrphanHash . '.png';
+    $oldOrphanPath = $uploadDir . '/' . $oldOrphanFilename;
+    file_put_contents($oldOrphanPath, $oldOrphanBytes);
+    touch($oldOrphanPath, time() - (9 * 24 * 60 * 60));
+    $youngOrphanBytes = $makePng('recent orphan');
+    $youngOrphanHash = hash('sha256', $youngOrphanBytes);
+    $youngOrphanPath = $uploadDir . '/sample-logo-mark.' . $youngOrphanHash . '.png';
+    file_put_contents($youngOrphanPath, $youngOrphanBytes);
+    $unrelatedPath = $uploadDir . '/customer-extra.bin';
+    file_put_contents($unrelatedPath, 'unrelated data');
+    $removed = $cleanup->invoke(null, time());
+    if (
+        $removed < 1
+        || is_file($oldOrphanPath)
+        || !is_file($youngOrphanPath)
+        || !is_file($secondLogoPath)
+        || !is_file($unrelatedPath)
+    ) {
+        throw new RuntimeException('Automatic upload cleanup did not respect the age, selector and filename safeguards.');
+    }
+
     // Old JSON selectors and unversioned upload filenames are not read or activated.
     $legacyImage = $makePng('legacy', 100, 55);
     $legacyPath = $uploadDir . '/sample-logo-horizontal.png';
