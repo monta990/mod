@@ -174,7 +174,7 @@ try {
     }
 
     // Once the marker is older than 24 hours, the next normal request retries it.
-    if (file_put_contents($cleanupMarker, (string) (time() - 86401)) === false) {
+    if (!touch($cleanupMarker, time() - 86401)) {
         throw new RuntimeException('Unable to age the opportunistic cleanup marker fixture.');
     }
     $checkedProperty->setValue(null, false);
