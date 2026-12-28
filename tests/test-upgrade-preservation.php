@@ -252,10 +252,9 @@ if (
     || $resolvedSelectedLogo !== $selectedPath
     || file_get_contents($selectedPath) !== $selectedBytes
     || BrandManager::getCurrentResourceFile('logo_s') !== BrandManager::getResourceDir() . '/sample-logo-mark.png'
-    || !is_file($newUnselectedLogoPath)
-    || file_get_contents($newUnselectedLogoPath) !== $newUnselectedLogoBytes
+    || is_file($newUnselectedLogoPath)
 ) {
-    throw new RuntimeException('Reactivation did not preserve and resolve the selected SQL logo, unselected upload bytes, and current settings.');
+    throw new RuntimeException('Reactivation did not preserve the selected SQL logo and settings or remove an unselected managed upload.');
 }
 
 foreach ($oldUploadContents as $filename => $expectedBytes) {
