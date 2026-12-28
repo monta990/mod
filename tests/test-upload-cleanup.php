@@ -40,11 +40,18 @@ try {
         'SELECT' => ['itemtype', 'name', 'frequency'],
         'FROM' => 'glpi_crontasks',
     ]);
-    if (!in_array([
-        'itemtype' => UploadCleanupTask::class,
-        'name' => 'CleanupRetiredUploads',
-        'frequency' => DAY_TIMESTAMP,
-    ], $persistedTasks, true)) {
+    $persistedCleanupTask = false;
+    foreach ($persistedTasks as $persistedTask) {
+        if (
+            ($persistedTask['itemtype'] ?? null) === UploadCleanupTask::class
+            && ($persistedTask['name'] ?? null) === 'CleanupRetiredUploads'
+            && (int) ($persistedTask['frequency'] ?? 0) === DAY_TIMESTAMP
+        ) {
+            $persistedCleanupTask = true;
+            break;
+        }
+    }
+    if (!$persistedCleanupTask) {
         throw new RuntimeException('The cleanup automatic action was not persisted in glpi_crontasks.');
     }
 
