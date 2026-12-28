@@ -90,8 +90,8 @@ Use a disposable test copy of a previous 12.0.x installation containing `setting
 - [ ] Confirm `glpi_plugin_mod_resources` exists and contains no selectors after the 12.1.0 reset, even when legacy JSON files contain valid entries.
 - [ ] Confirm active, backup and previous JSON manifests are never read or imported and are removed when filesystem permissions allow.
 - [ ] Confirm the first 12.1.0 clean start deletes only plugin-managed legacy and SHA-256-addressed images from `uploads/`; unrelated files, symbolic links and `.staging-*` directories are preserved.
-- [ ] Confirm the one-time reset marker prevents cleanup from repeating on a second install/activation after an administrator has uploaded new images.
-- [ ] Confirm no `CronTask` is registered and no runtime upload-directory sweep is required.
+- [ ] Confirm the reset marker prevents a second preference/selector reset, while later install/update passes preserve images selected in SQL and remove only unselected managed versions.
+- [ ] Confirm no `CronTask` is registered and no runtime request-triggered upload-directory sweep is performed.
 - [ ] Confirm the cleanup runs while holding the same exclusive resource lock used by upload publication.
 - [ ] Re-enter a custom Page Title and enable selected branding options, then run the plugin activation/update hook again; confirm the 12.1.0 reset does not erase the new preferences.
 - [ ] Confirm bundled defaults are selected after the update and the administrator must upload again any custom image they want to use.
