@@ -164,7 +164,7 @@ try {
     file_put_contents($thirdInput, $thirdImage);
     $manager->saveConfiguration(
         ['favicon' => '1'],
-        ['logo_s' => new Symfony\\Component\\HttpFoundation\\File\\UploadedFile($thirdInput, 'third.png')],
+        ['logo_s' => new Symfony\Component\HttpFoundation\File\UploadedFile($thirdInput, 'third.png')],
     );
     $afterFreshSave = ConfigurationStorage::loadResourceManifest();
     if (($afterFreshSave['logo_m']['sha256'] ?? null) !== $additionalHash) {
