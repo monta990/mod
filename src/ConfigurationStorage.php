@@ -91,6 +91,8 @@ final class ConfigurationStorage
             }
 
             $DB->commit();
+
+            return $wasReset;
         } catch (\Throwable $exception) {
             $DB->rollBack();
             throw $exception;
