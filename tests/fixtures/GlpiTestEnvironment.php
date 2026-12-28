@@ -8,70 +8,6 @@ if (!defined('GLPI_ROOT')) {
 if (!defined('PLUGIN_MOD_VERSION')) {
     define('PLUGIN_MOD_VERSION', '12.1.0');
 }
-if (!defined('DAY_TIMESTAMP')) {
-    define('DAY_TIMESTAMP', 86400);
-}
-
-if (!class_exists(CommonDBTM::class, false)) {
-    class CommonDBTM {}
-}
-
-if (!class_exists(CronTask::class, false)) {
-    class CronTask
-    {
-        public const MODE_INTERNAL = 1;
-        public const MODE_EXTERNAL = 2;
-
-        /** @var list<array{itemtype: string, name: string, frequency: int, options: array<string, mixed>}> */
-        public static array $registeredTasks = [];
-
-        public int $volume = 0;
-
-        public static function register(string $itemtype, string $name, int $frequency, array $options = []): bool
-        {
-            foreach (self::$registeredTasks as $registered) {
-                if ($registered['itemtype'] === $itemtype && $registered['name'] === $name) {
-                    return false;
-                }
-            }
-
-            self::$registeredTasks[] = [
-                'itemtype' => $itemtype,
-                'name' => $name,
-                'frequency' => $frequency,
-                'options' => $options,
-            ];
-
-            global $DB;
-            $DB->insert('glpi_crontasks', [
-                'itemtype' => $itemtype,
-                'name' => $name,
-                'frequency' => $frequency,
-                'mode' => (int) ($options['mode'] ?? 0),
-                'allowmode' => (int) ($options['allowmode'] ?? 0),
-            ]);
-
-            return true;
-        }
-
-        public static function unregister(string $plugin): bool
-        {
-            $prefix = strtolower('GlpiPlugin\\' . $plugin . '\\');
-            self::$registeredTasks = array_values(array_filter(
-                self::$registeredTasks,
-                static fn(array $task): bool => !str_starts_with(strtolower($task['itemtype']), $prefix),
-            ));
-
-            return true;
-        }
-
-        public function addVolume(int $volume): void
-        {
-            $this->volume += $volume;
-        }
-    }
-}
-
 if (!class_exists(Plugin::class, false)) {
     class Plugin
     {
@@ -180,7 +116,6 @@ final class UIBrandingTestDatabase
     {
         $this->pdo->exec('DROP TABLE IF EXISTS `glpi_plugin_mod_resources`');
         $this->pdo->exec('DROP TABLE IF EXISTS `glpi_configs`');
-        $this->pdo->exec('DROP TABLE IF EXISTS `glpi_crontasks`');
         $this->pdo->exec(
             'CREATE TABLE `glpi_configs` (
                 `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -189,18 +124,6 @@ final class UIBrandingTestDatabase
                 `value` LONGTEXT NULL,
                 PRIMARY KEY (`id`),
                 UNIQUE KEY `uniq_context_name` (`context`, `name`)
-            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
-        );
-        $this->pdo->exec(
-            'CREATE TABLE `glpi_crontasks` (
-                `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
-                `itemtype` VARCHAR(255) NOT NULL,
-                `name` VARCHAR(255) NOT NULL,
-                `frequency` INT UNSIGNED NOT NULL,
-                `mode` INT UNSIGNED NOT NULL DEFAULT 0,
-                `allowmode` INT UNSIGNED NOT NULL DEFAULT 0,
-                PRIMARY KEY (`id`),
-                UNIQUE KEY `uniq_itemtype_name` (`itemtype`, `name`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
         );
     }
