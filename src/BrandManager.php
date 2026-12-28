@@ -346,8 +346,13 @@ final class BrandManager
      * Unrelated user files, symbolic links and staging directories are preserved.
      * Deletion is best-effort and never blocks plugin activation.
      */
-    private static function removeManagedUploads(): void
+    private static function removeUnselectedManagedUploads(): void
     {
+        $active = [];
+        foreach (self::readResourceFingerprintManifest() as $entry) {
+            $active[$entry['file']] = true;
+        }
+
         $entries = @scandir(self::UPLOADS_DIR);
         if (!is_array($entries)) {
             error_log('UI Branding: unable to scan the uploads directory during the one-time clean start.');
@@ -359,6 +364,7 @@ final class BrandManager
                 $filename === '.'
                 || $filename === '..'
                 || !self::isManagedUploadFilename($filename)
+                || isset($active[$filename])
             ) {
                 continue;
             }
@@ -776,10 +782,8 @@ final class BrandManager
         // is installed. Later activations must retain images selected by admins.
         $lock = self::acquireResourceFingerprintLock(LOCK_EX);
         try {
-            $wasReset = ConfigurationStorage::resetSettingsForBreakingRelease();
-            if ($wasReset) {
-                self::removeManagedUploads();
-            }
+            ConfigurationStorage::resetSettingsForBreakingRelease();
+            self::removeUnselectedManagedUploads();
             self::removeLegacySettingsFile();
             self::removeLegacyResourceMetadataFiles();
         } finally {
