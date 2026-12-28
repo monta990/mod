@@ -772,7 +772,7 @@ final class BrandManager
                 || !@rename($temporaryMarker, self::UPLOAD_CLEANUP_MARKER)
             ) {
                 @unlink($temporaryMarker);
-                throw new \\RuntimeException('Unable to persist the upload cleanup timestamp.');
+                throw new \RuntimeException('Unable to persist the upload cleanup timestamp.');
             }
         } catch (\Throwable $exception) {
             error_log('UI Branding: automatic upload cleanup was skipped: ' . $exception->getMessage());
