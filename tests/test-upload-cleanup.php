@@ -14,45 +14,10 @@ if (!mkdir($testRoot, 0750, true)) {
 define('GLPI_ROOT', true);
 define('GLPI_PLUGIN_DOC_DIR', $testRoot);
 require_once __DIR__ . '/fixtures/GlpiTestEnvironment.php';
-require_once dirname(__DIR__) . '/src/UploadCleanupTask.php';
 
 try {
     if (!plugin_mod_install()) {
         throw new RuntimeException('The plugin install hook failed during upload-cleanup tests.');
-    }
-
-    $registeredTask = false;
-    foreach (CronTask::$registeredTasks as $task) {
-        if (
-            $task['itemtype'] === UploadCleanupTask::class
-            && $task['name'] === 'CleanupRetiredUploads'
-            && $task['frequency'] === DAY_TIMESTAMP
-        ) {
-            $registeredTask = true;
-            break;
-        }
-    }
-    if (!$registeredTask) {
-        throw new RuntimeException('The daily retired-upload cleanup task was not registered.');
-    }
-
-    $persistedTasks = $DB->request([
-        'SELECT' => ['itemtype', 'name', 'frequency'],
-        'FROM' => 'glpi_crontasks',
-    ]);
-    $persistedCleanupTask = false;
-    foreach ($persistedTasks as $persistedTask) {
-        if (
-            ($persistedTask['itemtype'] ?? null) === UploadCleanupTask::class
-            && ($persistedTask['name'] ?? null) === 'CleanupRetiredUploads'
-            && (int) ($persistedTask['frequency'] ?? 0) === DAY_TIMESTAMP
-        ) {
-            $persistedCleanupTask = true;
-            break;
-        }
-    }
-    if (!$persistedCleanupTask) {
-        throw new RuntimeException('The cleanup automatic action was not persisted in glpi_crontasks.');
     }
 
     $uploads = BrandManager::UPLOADS_DIR;
@@ -159,12 +124,6 @@ try {
         throw new RuntimeException('Cleanup did not maintain the retired-upload queue correctly.');
     }
 
-    // Exercise the actual GLPI automatic-action callback before the grace period expires.
-    $cronTask = new CronTask();
-    if (UploadCleanupTask::cronCleanupRetiredUploads($cronTask) !== 0 || $cronTask->volume !== 0) {
-        throw new RuntimeException('The daily GLPI action reported an unexpected deletion before the grace period elapsed.');
-    }
-
     $later = $now + BrandManager::UPLOAD_RETENTION_SECONDS + 20;
     $deletedLater = BrandManager::cleanupRetiredUploads($later);
     if (
@@ -178,20 +137,55 @@ try {
         throw new RuntimeException('The daily cleanup did not purge expired managed files while preserving active and unrelated files.');
     }
 
+    // The normal GLPI request hook runs cleanup once, without a cron task.
+    $opportunisticBytes = $makePng('opportunistic expired image', 40, 40);
+    $opportunisticHash = hash('sha256', $opportunisticBytes);
+    $opportunisticFilename = 'sample-logo-mark.' . $opportunisticHash . '.png';
+    $opportunisticPath = $uploads . '/' . $opportunisticFilename;
+    if (file_put_contents($opportunisticPath, $opportunisticBytes) !== strlen($opportunisticBytes)) {
+        throw new RuntimeException('Unable to create an opportunistic cleanup fixture.');
+    }
+    ConfigurationStorage::saveRetiredUploads([
+        $opportunisticFilename => time() - BrandManager::UPLOAD_RETENTION_SECONDS - 10,
+    ]);
+
+    BrandManager::maybeCleanupRetiredUploads();
+    $cleanupMarker = BrandManager::FILES_DIR . '/uploads-cleanup.last-run';
+    if (!is_file($cleanupMarker) || is_file($opportunisticPath)) {
+        throw new RuntimeException('The first normal request did not run and mark the opportunistic cleanup.');
+    }
+
+    // Another request on the same day must not perform a second directory scan.
+    $secondBytes = $makePng('second opportunistic expired image', 40, 40);
+    $secondHash = hash('sha256', $secondBytes);
+    $secondFilename = 'sample-logo-login.' . $secondHash . '.png';
+    $secondPath = $uploads . '/' . $secondFilename;
+    if (file_put_contents($secondPath, $secondBytes) !== strlen($secondBytes)) {
+        throw new RuntimeException('Unable to create the second opportunistic cleanup fixture.');
+    }
+    $queue = ConfigurationStorage::loadRetiredUploads();
+    $queue[$secondFilename] = time() - BrandManager::UPLOAD_RETENTION_SECONDS - 10;
+    ConfigurationStorage::saveRetiredUploads($queue);
+
+    $checkedProperty = new ReflectionProperty(BrandManager::class, 'uploadCleanupChecked');
+    $checkedProperty->setValue(null, false);
+    BrandManager::maybeCleanupRetiredUploads();
+    if (!is_file($secondPath)) {
+        throw new RuntimeException('The opportunistic cleanup ignored its 24-hour frequency limit.');
+    }
+
+    // Once the marker is older than 24 hours, the next normal request retries it.
+    if (file_put_contents($cleanupMarker, (string) (time() - 86401)) === false) {
+        throw new RuntimeException('Unable to age the opportunistic cleanup marker fixture.');
+    }
+    $checkedProperty->setValue(null, false);
+    BrandManager::maybeCleanupRetiredUploads();
+    if (is_file($secondPath)) {
+        throw new RuntimeException('The opportunistic cleanup did not run after its 24-hour interval elapsed.');
+    }
+
     if (!plugin_mod_uninstall()) {
         throw new RuntimeException('The plugin could not be uninstalled after retired-upload cleanup tests.');
-    }
-    $remainingTasks = $DB->request([
-        'SELECT' => ['itemtype', 'name'],
-        'FROM' => 'glpi_crontasks',
-    ]);
-    foreach ($remainingTasks as $remainingTask) {
-        if (
-            ($remainingTask['itemtype'] ?? null) === UploadCleanupTask::class
-            && ($remainingTask['name'] ?? null) === 'CleanupRetiredUploads'
-        ) {
-            throw new RuntimeException('Plugin uninstall left its namespaced cleanup action in glpi_crontasks.');
-        }
     }
     if (
         Config::getConfigurationValue('mod', ConfigurationStorage::RETIRED_UPLOADS_KEY) !== null
