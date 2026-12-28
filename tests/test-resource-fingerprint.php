@@ -138,6 +138,22 @@ try {
         throw new RuntimeException('A partial settings save overwrote a newer title from disk.');
     }
 
+    // The SQL manifest is loaded only once for different resource keys in a request.
+    global $DB;
+    $manifestCacheReset = new ReflectionMethod(BrandManager::class, 'resetCache');
+    $manifestCacheReset->invoke(null);
+    $manifestLoadsBefore = $DB->resourceManifestSelectCount;
+    foreach (['logo_s', 'logo_m', 'logo_l', 'favicon', 'background'] as $resourceName) {
+        BrandManager::getResourceSnapshot($resourceName);
+    }
+    $manifestLoadsAfter = $DB->resourceManifestSelectCount;
+    if ($manifestLoadsAfter - $manifestLoadsBefore !== 1) {
+        throw new RuntimeException(sprintf(
+            'Different resources triggered %d SQL manifest reads instead of one.',
+            $manifestLoadsAfter - $manifestLoadsBefore,
+        ));
+    }
+
     // Resource metadata is stored in SQL and must be available across workers.
     $storedRows = ConfigurationStorage::loadResourceManifest();
     if (($storedRows['logo_s']['sha256'] ?? null) !== $firstExpectedHash) {
