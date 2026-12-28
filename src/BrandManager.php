@@ -888,7 +888,7 @@ final class BrandManager
         self::resetCache();
         try {
             self::cleanupRetiredUploads();
-        } catch (\\Throwable $exception) {
+        } catch (\Throwable $exception) {
             // Cleanup must never block activation; the daily automatic action retries.
             error_log('UI Branding: initial retired-upload scan was skipped: ' . $exception->getMessage());
         }
