@@ -42,6 +42,15 @@ if (!class_exists(CronTask::class, false)) {
                 'options' => $options,
             ];
 
+            global $DB;
+            $DB->insert('glpi_crontasks', [
+                'itemtype' => $itemtype,
+                'name' => $name,
+                'frequency' => $frequency,
+                'mode' => (int) ($options['mode'] ?? 0),
+                'allowmode' => (int) ($options['allowmode'] ?? 0),
+            ]);
+
             return true;
         }
 
@@ -171,6 +180,7 @@ final class UIBrandingTestDatabase
     {
         $this->pdo->exec('DROP TABLE IF EXISTS `glpi_plugin_mod_resources`');
         $this->pdo->exec('DROP TABLE IF EXISTS `glpi_configs`');
+        $this->pdo->exec('DROP TABLE IF EXISTS `glpi_crontasks`');
         $this->pdo->exec(
             'CREATE TABLE `glpi_configs` (
                 `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -179,6 +189,18 @@ final class UIBrandingTestDatabase
                 `value` LONGTEXT NULL,
                 PRIMARY KEY (`id`),
                 UNIQUE KEY `uniq_context_name` (`context`, `name`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
+        );
+        $this->pdo->exec(
+            'CREATE TABLE `glpi_crontasks` (
+                `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+                `itemtype` VARCHAR(255) NOT NULL,
+                `name` VARCHAR(255) NOT NULL,
+                `frequency` INT UNSIGNED NOT NULL,
+                `mode` INT UNSIGNED NOT NULL DEFAULT 0,
+                `allowmode` INT UNSIGNED NOT NULL DEFAULT 0,
+                PRIMARY KEY (`id`),
+                UNIQUE KEY `uniq_itemtype_name` (`itemtype`, `name`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
         );
     }

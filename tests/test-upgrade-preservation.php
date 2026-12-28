@@ -15,6 +15,29 @@ define('GLPI_PLUGIN_DOC_DIR', $testRoot);
 require_once __DIR__ . '/fixtures/GlpiTestEnvironment.php';
 require_once __DIR__ . '/fixtures/LegacySettingsUnlinkFailure.php';
 
+// Seed an actual SQL selector before the first install hook clears the
+// 12.1.0 catalog. The test adapter intentionally starts with an empty schema.
+global $DB;
+if (!$DB->tableExists(ConfigurationStorage::RESOURCE_TABLE)) {
+    $created = $DB->doQuery(
+        'CREATE TABLE `glpi_plugin_mod_resources` (
+            id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+            resource VARCHAR(32) NOT NULL,
+            filename VARCHAR(255) NOT NULL,
+            sha256 CHAR(64) NOT NULL,
+            filesize BIGINT UNSIGNED NOT NULL DEFAULT 0,
+            mtime BIGINT UNSIGNED NOT NULL DEFAULT 0,
+            date_mod TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            PRIMARY KEY (id),
+            UNIQUE KEY uniq_resource (resource),
+            KEY idx_sha256 (sha256)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC',
+    );
+    if (!$created || !$DB->tableExists(ConfigurationStorage::RESOURCE_TABLE)) {
+        throw new RuntimeException('Unable to prepare the SQL resource table for the clean-start upgrade test.');
+    }
+}
+
 $makeChunk = static function (string $type, string $data): string {
     $payload = $type . $data;
 
@@ -74,6 +97,31 @@ foreach ($oldUploads as $filename) {
     }
     $oldUploadContents[$filename] = $bytes;
 }
+
+$seedBytes = $makePng('pre-reset SQL selector', 100, 55);
+$seedHash = hash('sha256', $seedBytes);
+$seedFilename = 'sample-logo-horizontal.' . $seedHash . '.png';
+$seedPath = $uploads . '/' . $seedFilename;
+if (file_put_contents($seedPath, $seedBytes) !== strlen($seedBytes)) {
+    throw new RuntimeException('Unable to create the pre-reset SQL selector upload.');
+}
+clearstatcache(true, $seedPath);
+$seedSize = filesize($seedPath);
+$seedMtime = filemtime($seedPath);
+if (!is_int($seedSize) || !is_int($seedMtime)) {
+    throw new RuntimeException('Unable to inspect the pre-reset SQL selector upload.');
+}
+ConfigurationStorage::saveResourceManifest([
+    'logo_m' => [
+        'sha256' => $seedHash,
+        'size' => $seedSize,
+        'mtime' => $seedMtime,
+        'file' => $seedFilename,
+    ],
+]);
+if ((ConfigurationStorage::loadResourceManifest()['logo_m']['sha256'] ?? null) !== $seedHash) {
+    throw new RuntimeException('The test did not seed an existing SQL resource selector before the reset.');
+}
 Config::setConfigurationValues('mod', [
     'title' => 'Previous SQL title',
     'login' => '1',
@@ -101,6 +149,10 @@ if (
     || ConfigurationStorage::loadResourceManifest() !== []
 ) {
     throw new RuntimeException('The breaking update did not reset preferences and selectors to defaults.');
+}
+
+if (!is_file($seedPath) || file_get_contents($seedPath) !== $seedBytes) {
+    throw new RuntimeException('The clean-start reset removed or altered the retained upload bytes.');
 }
 
 $selectedLogo = BrandManager::getCurrentResourceFile('logo_m');

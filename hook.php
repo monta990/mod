@@ -85,7 +85,9 @@ function plugin_mod_uninstall(): bool
 {
     global $DB;
 
-    CronTask::unregister('mod');
+    // CronTask::unregister() does not reliably match namespaced itemtypes.
+    // Delete this plugin's automatic action by its exact registered class.
+    $DB->delete('glpi_crontasks', ['itemtype' => UploadCleanupTask::class]);
 
     $migration = new Migration(PLUGIN_MOD_VERSION);
     if ($DB->tableExists(ConfigurationStorage::RESOURCE_TABLE)) {
