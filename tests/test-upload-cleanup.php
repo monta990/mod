@@ -126,6 +126,15 @@ try {
     ];
     ConfigurationStorage::saveRetiredUploads($retiredAt);
 
+    // Retirement timestamps, not filesystem mtimes, control the grace period.
+    if (
+        !touch($uploads . '/' . $activeFilename, $now - (800 * 86400))
+        || !touch($uploads . '/' . $expiredFilename, $now)
+        || !touch($uploads . '/' . $recentFilename, $now - (800 * 86400))
+    ) {
+        throw new RuntimeException('Unable to prepare upload cleanup mtime regression fixtures.');
+    }
+
     $deleted = BrandManager::cleanupRetiredUploads($now);
     if (
         $deleted !== 1
@@ -146,6 +155,12 @@ try {
         || isset($queue[$expiredFilename])
     ) {
         throw new RuntimeException('Cleanup did not maintain the retired-upload queue correctly.');
+    }
+
+    // Exercise the actual GLPI automatic-action callback before the grace period expires.
+    $cronTask = new CronTask();
+    if (UploadCleanupTask::cronCleanupRetiredUploads($cronTask) !== 0 || $cronTask->volume !== 0) {
+        throw new RuntimeException('The daily GLPI action reported an unexpected deletion before the grace period elapsed.');
     }
 
     $later = $now + BrandManager::UPLOAD_RETENTION_SECONDS + 20;

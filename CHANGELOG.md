@@ -10,7 +10,7 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- **Automatic retired-image cleanup** — register a daily GLPI automatic action that queues unselected, plugin-managed uploads and deletes them after a 365-day grace period matching immutable asset-cache headers. Active resources and unrelated files are never removed.
+- **Automatic retired-image cleanup** — register a daily GLPI automatic action that queues unselected, plugin-managed uploads and deletes them only after 372 days from retirement (one-year immutable-cache lifetime plus a seven-day grace period). Active selectors, legacy files during their grace period, symlinks, staging folders and unrelated files are preserved; filemtime does not determine expiry.
 
 ### Changed
 

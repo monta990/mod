@@ -22,7 +22,7 @@ final class BrandManager
 {
     public const FILES_DIR = GLPI_PLUGIN_DOC_DIR . '/mod';
     public const UPLOADS_DIR = self::FILES_DIR . '/uploads';
-    public const UPLOAD_RETENTION_SECONDS = 31536000;
+    public const UPLOAD_RETENTION_SECONDS = 372 * 24 * 60 * 60;
     private const RESOURCE_FINGERPRINTS_LOCK_FILE = self::FILES_DIR . '/resource-fingerprints.lock';
     private const LEGACY_MANAGED_UPLOAD_FILENAMES = [
         'logo-GLPI-100.png',
@@ -404,7 +404,7 @@ final class BrandManager
         $cleanupFailed = false;
         try {
             $active = [];
-            foreach (self::readResourceFingerprintManifest() as $entry) {
+            foreach (self::readResourceFingerprintManifest(false) as $entry) {
                 $active[$entry['file']] = true;
             }
 
@@ -886,6 +886,12 @@ final class BrandManager
         }
 
         self::resetCache();
+        try {
+            self::cleanupRetiredUploads();
+        } catch (\\Throwable $exception) {
+            // Cleanup must never block activation; the daily automatic action retries.
+            error_log('UI Branding: initial retired-upload scan was skipped: ' . $exception->getMessage());
+        }
     }
 
     public function uninstall(): void
