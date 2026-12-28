@@ -1054,7 +1054,7 @@ final class BrandManager
                 try {
                     self::recordReplacedUploads($previousFingerprintManifest, $manifest);
                 } catch (\Throwable $retirementException) {
-                    // The scheduled task can safely discover this orphan later.
+                    // The next opportunistic cleanup pass can safely discover this orphan later.
                     error_log('UI Branding: unable to queue replaced uploads for cleanup: ' . $retirementException->getMessage());
                 }
             }
