@@ -104,6 +104,7 @@ function plugin_mod_uninstall(): bool
         'show_logos',
         'favicon',
         ConfigurationStorage::SETTINGS_RESET_VERSION_KEY,
+        'retired_uploads',
         'resource_manifest_migrated',
         ConfigurationStorage::SCHEMA_VERSION_KEY,
     ], ConfigurationStorage::CONTEXT);
