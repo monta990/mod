@@ -35,7 +35,7 @@
 - Unrelated files in the persistent plugin directory remain untouched.
 - Upload validation, staging, immutable publication, locking, SHA-256 verification, ETags, conditional requests and CSP-safe previews remain in place.
 - Resource snapshots use a request-scoped SQL manifest cache shared by every resource lookup. Cache reset clears both per-resource snapshots and the whole manifest; successful manifest writes refresh it. The settings-save path still rereads SQL only after acquiring `LOCK_EX` and does not consume a potentially stale cached manifest.
-- Automatic upload cleanup runs at most daily under the same exclusive resource lock. It removes only unreferenced SHA-256-addressed files older than eight days; selected resources, recently replaced files, unversioned legacy files, symlinks, staging directories and unrelated uploads are not candidates. The grace period exceeds the immutable HTTP cache lifetime.
+- Automatic upload cleanup runs at most daily under the same exclusive resource lock. It removes only unreferenced SHA-256-addressed files older than 372 days (one-year immutable-cache lifetime plus a seven-day grace period); selected resources, recently replaced files, unversioned legacy files, symlinks, staging directories and unrelated uploads are not candidates. The grace period exceeds the immutable HTTP cache lifetime.
 
 ## Documentation and release
 
