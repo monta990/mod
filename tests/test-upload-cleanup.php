@@ -23,8 +23,8 @@ foreach ([
 }
 
 $expect(
-    str_contains($brandManager, 'removeManagedUploads()')
-        && str_contains($brandManager, 'if ($wasReset)')
+    str_contains($brandManager, 'removeUnselectedManagedUploads()')
+        && str_contains($brandManager, 'isset($active[$filename])')
         && !str_contains($brandManager, 'cleanupRetiredUploads')
         && !str_contains($brandManager, 'recordReplacedUploads')
         && !str_contains($storage, 'RETIRED_UPLOADS_KEY')
