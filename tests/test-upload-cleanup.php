@@ -31,7 +31,7 @@ $expect(
         && !str_contains($hook, 'CronTask::register')
         && !str_contains($hook, 'CronTask::unregister')
         && !str_contains($hook, 'use GlpiPlugin\\Mod\\UploadCleanupTask'),
-    'Managed uploads must be removed only during the one-time clean start; no runtime cleanup task or queue may remain.',
+    'Install/update must prune only unselected managed uploads; no runtime cleanup task or queue may remain.',
 );
 
 $expect(
