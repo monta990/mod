@@ -85,7 +85,7 @@ Use a disposable test copy of a previous 12.0.x installation containing `setting
 - [ ] Confirm all UI Branding preferences are reset to the built-in defaults.
 - [ ] Confirm `settings.ini` values are not imported into `glpi_configs`.
 - [ ] Confirm the plugin attempts to delete `settings.ini` after the SQL reset commits. Simulate a deletion failure and verify activation/update still succeeds, a warning is logged, and the leftover file is never read.
-- [ ] Confirm the `settings_reset_version` marker is set to `12.1.0-clean-start`
+- [ ] Confirm the `settings_reset_version` marker is set to `12.1.0-clean-start-uploads`
 - [ ] Confirm the former `settings_migrated` and `resource_manifest_migrated` markers are removed.
 - [ ] Confirm `glpi_plugin_mod_resources` exists and contains no selectors after the 12.1.0 reset, even when legacy JSON files contain valid entries.
 - [ ] Confirm active, backup and previous JSON manifests are never read or imported and are removed when filesystem permissions allow.
