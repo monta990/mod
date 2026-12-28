@@ -346,6 +346,7 @@ final class BrandManager
 
         ConfigurationStorage::saveResourceManifest($normalized);
         self::$manifestCache = $normalized;
+        self::$resourceSnapshotCache = [];
     }
 
     /**
@@ -666,10 +667,6 @@ final class BrandManager
     }
 
     /**
-     * Retire the former INI file without making activation depend on filesystem
-     * cleanup. This release never reads the file, so a failed deletion is safe.
-     */
-    /**
      * Remove expired, unreferenced content-addressed uploads.
      *
      * Run only while holding the exclusive resource lock. A one-year immutable
@@ -777,7 +774,7 @@ final class BrandManager
                 @unlink($temporaryMarker);
                 throw new RuntimeException('Unable to persist the upload cleanup timestamp.');
             }
-        } catch (\\Throwable $exception) {
+        } catch (\Throwable $exception) {
             error_log('UI Branding: automatic upload cleanup was skipped: ' . $exception->getMessage());
         } finally {
             if (is_resource($lock)) {
