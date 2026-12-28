@@ -98,6 +98,12 @@ foreach ($oldUploads as $filename) {
     $oldUploadContents[$filename] = $bytes;
 }
 
+// A staging directory is not an image and must never be traversed or removed.
+$stagingPath = $uploads . '/.staging-upgrade-fixture';
+if (!mkdir($stagingPath, 0700) || file_put_contents($stagingPath . '/pending-upload.tmp', 'keep') !== 4) {
+    throw new RuntimeException('Unable to create the unrelated staging-directory fixture.');
+}
+
 $seedBytes = $makePng('pre-reset SQL selector', 100, 55);
 $seedHash = hash('sha256', $seedBytes);
 $seedFilename = 'sample-logo-horizontal.' . $seedHash . '.png';
@@ -151,8 +157,14 @@ if (
     throw new RuntimeException('The breaking update did not reset preferences and selectors to defaults.');
 }
 
-if (!is_file($seedPath) || file_get_contents($seedPath) !== $seedBytes) {
-    throw new RuntimeException('The clean-start reset removed or altered the retained upload bytes.');
+if (is_file($seedPath)) {
+    throw new RuntimeException('The first 12.1.0 clean start did not remove the managed content-addressed image.');
+}
+if (
+    !is_file($stagingPath . '/pending-upload.tmp')
+    || file_get_contents($stagingPath . '/pending-upload.tmp') !== 'keep'
+) {
+    throw new RuntimeException('The clean-start image cleanup modified a staging directory.');
 }
 
 $selectedLogo = BrandManager::getCurrentResourceFile('logo_m');
@@ -162,8 +174,12 @@ if ($selectedLogo !== $bundledLogo) {
 }
 foreach ($oldUploadContents as $filename => $expectedBytes) {
     $path = $uploads . '/' . $filename;
-    if (!is_file($path) || file_get_contents($path) !== $expectedBytes) {
-        throw new RuntimeException('An old uploaded file was removed or its bytes changed: ' . $filename);
+    if ($filename === 'customer-extra.bin') {
+        if (!is_file($path) || file_get_contents($path) !== $expectedBytes) {
+            throw new RuntimeException('The clean-start cleanup modified an unrelated file.');
+        }
+    } elseif (is_file($path)) {
+        throw new RuntimeException('A plugin-managed legacy upload survived the 12.1.0 clean start: ' . $filename);
     }
 }
 
@@ -240,9 +256,16 @@ if (
 
 foreach ($oldUploadContents as $filename => $expectedBytes) {
     $path = $uploads . '/' . $filename;
-    if (!is_file($path) || file_get_contents($path) !== $expectedBytes) {
-        throw new RuntimeException('Reactivation removed or changed a pre-existing upload: ' . $filename);
+    if ($filename === 'customer-extra.bin') {
+        if (!is_file($path) || file_get_contents($path) !== $expectedBytes) {
+            throw new RuntimeException('Reactivation modified an unrelated upload.');
+        }
+    } elseif (is_file($path)) {
+        throw new RuntimeException('A deleted legacy upload unexpectedly reappeared after reactivation: ' . $filename);
     }
+}
+if (!is_file($stagingPath . '/pending-upload.tmp')) {
+    throw new RuntimeException('Reactivation removed an unrelated staging directory.');
 }
 
 Toolbox::deleteDir($testRoot);
