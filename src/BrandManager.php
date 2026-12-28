@@ -125,7 +125,7 @@ final class BrandManager
     private static ?array $manifestCache = null;
 
     /** Keep retired immutable assets available beyond the one-year HTTP cache TTL. */
-    private const ORPHANED_UPLOAD_RETENTION_SECONDS = 8 * 24 * 60 * 60;
+    private const ORPHANED_UPLOAD_RETENTION_SECONDS = 372 * 24 * 60 * 60;
     private const UPLOAD_CLEANUP_MARKER = self::FILES_DIR . '/uploads-cleanup.last-run';
     private const UPLOAD_CLEANUP_INTERVAL_SECONDS = 24 * 60 * 60;
 
@@ -281,9 +281,9 @@ final class BrandManager
      *
      * @return array<string, array{sha256: string, size: int, mtime: int, file: string}>
      */
-    private static function readResourceFingerprintManifest(): array
+    private static function readResourceFingerprintManifest(bool $useCache = true): array
     {
-        if (self::$manifestCache !== null) {
+        if ($useCache && self::$manifestCache !== null) {
             return self::$manifestCache;
         }
 
@@ -679,7 +679,7 @@ final class BrandManager
     private static function cleanupOrphanedUploadsLocked(?int $now = null): int
     {
         $now ??= time();
-        $manifest = self::readResourceFingerprintManifest();
+        $manifest = self::readResourceFingerprintManifest(false);
         $referenced = [];
         foreach ($manifest as $entry) {
             $referenced[$entry['file']] = true;
@@ -695,7 +695,7 @@ final class BrandManager
         $deleted = 0;
         $directory = @opendir(self::UPLOADS_DIR);
         if ($directory === false) {
-            throw new RuntimeException('Unable to open the UI Branding upload directory for cleanup.');
+            throw new \\RuntimeException('Unable to open the UI Branding upload directory for cleanup.');
         }
 
         try {
@@ -772,7 +772,7 @@ final class BrandManager
                 || !@rename($temporaryMarker, self::UPLOAD_CLEANUP_MARKER)
             ) {
                 @unlink($temporaryMarker);
-                throw new RuntimeException('Unable to persist the upload cleanup timestamp.');
+                throw new \\RuntimeException('Unable to persist the upload cleanup timestamp.');
             }
         } catch (\Throwable $exception) {
             error_log('UI Branding: automatic upload cleanup was skipped: ' . $exception->getMessage());
@@ -901,7 +901,7 @@ final class BrandManager
             // Serialize the complete publish/configuration transaction. The
             // manifest is re-read only after this exclusive lock is acquired.
             $lock = self::acquireResourceFingerprintLock(LOCK_EX);
-            $previousFingerprintManifest = self::readResourceFingerprintManifest();
+            $previousFingerprintManifest = self::readResourceFingerprintManifest(false);
             $manifest = $previousFingerprintManifest;
 
             // Read settings while holding the same lock so concurrent saves do
