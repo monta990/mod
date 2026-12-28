@@ -234,14 +234,21 @@ try {
     $oldOrphanFilename = 'sample-logo-mark.' . $oldOrphanHash . '.png';
     $oldOrphanPath = $uploadDir . '/' . $oldOrphanFilename;
     file_put_contents($oldOrphanPath, $oldOrphanBytes);
-    touch($oldOrphanPath, time() - (9 * 24 * 60 * 60));
+    touch($oldOrphanPath, time() - (373 * 24 * 60 * 60));
     $youngOrphanBytes = $makePng('recent orphan');
     $youngOrphanHash = hash('sha256', $youngOrphanBytes);
     $youngOrphanPath = $uploadDir . '/sample-logo-mark.' . $youngOrphanHash . '.png';
     file_put_contents($youngOrphanPath, $youngOrphanBytes);
     $unrelatedPath = $uploadDir . '/customer-extra.bin';
     file_put_contents($unrelatedPath, 'unrelated data');
-    $removed = $cleanup->invoke(null, time());
+    $acquireLock = new ReflectionMethod(BrandManager::class, 'acquireResourceFingerprintLock');
+    $releaseLock = new ReflectionMethod(BrandManager::class, 'releaseResourceFingerprintLock');
+    $cleanupLock = $acquireLock->invoke(null, LOCK_EX);
+    try {
+        $removed = $cleanup->invoke(null, time());
+    } finally {
+        $releaseLock->invoke(null, $cleanupLock);
+    }
     if (
         $removed < 1
         || is_file($oldOrphanPath)
