@@ -123,7 +123,7 @@ Uploads are validated before publication. If an upload fails validation, the exi
 
 Upgrading to 12.1.0 starts UI Branding configuration as if the plugin were installed for the first time. The Page Title, feature toggles and image selectors return to built-in defaults. Values from `settings.ini` and selectors from `resource-fingerprints.json` (including backup files) are never imported or recovered. Obsolete INI/JSON cleanup is best-effort. A file that cannot be deleted because of filesystem permissions is logged and left inert; the 12.1.0 runtime never reads those files.
 
-During the first 12.1.0 clean-start update, UI Branding removes its own previously uploaded images from `GLPI_PLUGIN_DOC_DIR/mod/uploads/` because their selectors are reset. Unrelated files, symbolic links and staging directories are left untouched. Upload the custom images you want to use again after updating.
+During the first 12.1.0 clean-start update, UI Branding removes its own previously uploaded images from `GLPI_PLUGIN_DOC_DIR/mod/uploads/` because their selectors are reset. On later plugin installs/updates, only managed files no longer selected in SQL are removed; selected custom images remain. Unrelated files, symbolic links and staging directories are left untouched. Upload the custom images you want to use again after the 12.1.0 update.
 
 Before upgrading, back up both the GLPI database and `GLPI_PLUGIN_DOC_DIR/mod/`. Rolling back requires restoring plugin code, database and the persistent plugin directory from the same pre-upgrade backup. Reinstalling an older ZIP alone does not restore the previous configuration.
 
