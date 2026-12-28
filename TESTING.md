@@ -89,11 +89,10 @@ Use a disposable test copy of a previous 12.0.x installation containing `setting
 - [ ] Confirm the former `settings_migrated` and `resource_manifest_migrated` markers are removed.
 - [ ] Confirm `glpi_plugin_mod_resources` exists and contains no selectors after the 12.1.0 reset, even when legacy JSON files contain valid entries.
 - [ ] Confirm active, backup and previous JSON manifests are never read or imported and are removed when filesystem permissions allow.
-- [ ] Confirm previous upload filenames and unversioned current filenames are not copied, discovered or selected automatically; managed legacy images enter the retirement queue after the clean reset and remain for at least 372 days.
-- [ ] Confirm the daily GLPI `CleanupRetiredUploads` automatic action queues unselected managed images and deletes them only after 372 days from retirement (one-year immutable-cache lifetime plus a seven-day grace period).
-- [ ] Confirm replacing an active upload starts its retirement timer when its SQL selector changes; old or new filemtime values must not shorten or extend the grace period.
-- [ ] Confirm selected files remain protected even with expired queue timestamps, and symlinks, staging folders and unrelated files are never deleted.
-- [ ] Confirm unrelated files and old grey-logo files remain untouched.
+- [ ] Confirm the first 12.1.0 clean start deletes only plugin-managed legacy and SHA-256-addressed images from `uploads/`; unrelated files, symbolic links and `.staging-*` directories are preserved.
+- [ ] Confirm the one-time reset marker prevents cleanup from repeating on a second install/activation after an administrator has uploaded new images.
+- [ ] Confirm no `CronTask` is registered and no runtime upload-directory sweep is required.
+- [ ] Confirm the cleanup runs while holding the same exclusive resource lock used by upload publication.
 - [ ] Re-enter a custom Page Title and enable selected branding options, then run the plugin activation/update hook again; confirm the 12.1.0 reset does not erase the new preferences.
 - [ ] Confirm bundled defaults are selected after the update and the administrator must upload again any custom image they want to use.
 - [ ] Confirm `modifiers.ini` is absent from the source and installation package; PHP defaults are used on a clean installation.
@@ -135,7 +134,6 @@ php tests/test-upgrade-preservation.php
 php tests/test-sql-storage.php
 php tests/test-title-roundtrip.php
 php tests/test-resource-fingerprint.php
-php tests/test-upload-cleanup.php
 php tests/test-resource-fingerprint-concurrency.php
 php tests/test-upload-size-limits.php
 php tests/test-github-version-checker.php
@@ -170,7 +168,7 @@ The SQL regression tests require a disposable MariaDB/MySQL database. In a local
 The GitHub Actions workflows provide additional automated checks:
 
 - PHP syntax checks and release metadata/layout validation.
-- Breaking-upgrade and upload-preservation regression tests, including request-local SQL manifest caching and the scheduled 372-day retired-upload cleanup.
+- Breaking-upgrade and upload-preservation regression tests, including request-local SQL manifest caching and one-time managed-upload cleanup during the breaking reset.
 - Gettext catalog validation and release ZIP build; the final `mod-<version>.zip` and its SHA-256 checksum are uploaded as direct files (`archive: false`), so downloading the installer does not add a second ZIP wrapper.
 - Stable PHP 8.3, 8.4, 8.5 and 8.6 CI.
 - GLPI-aware parallel PHP lint with deprecated-syntax detection.
