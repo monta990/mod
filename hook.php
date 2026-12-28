@@ -2,7 +2,6 @@
 
 use GlpiPlugin\Mod\BrandManager;
 use GlpiPlugin\Mod\ConfigurationStorage;
-use GlpiPlugin\Mod\UploadCleanupTask;
 
 /**
  * Install or upgrade the UI Branding schema and persistent data on GLPI 12.
