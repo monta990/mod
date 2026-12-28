@@ -695,7 +695,7 @@ final class BrandManager
         $deleted = 0;
         $directory = @opendir(self::UPLOADS_DIR);
         if ($directory === false) {
-            throw new \\RuntimeException('Unable to open the UI Branding upload directory for cleanup.');
+            throw new \RuntimeException('Unable to open the UI Branding upload directory for cleanup.');
         }
 
         try {
