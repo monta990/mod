@@ -17,6 +17,9 @@ final class BrandingHooks
     {
         global $PLUGIN_HOOKS, $CFG_GLPI;
 
+        // Opportunistic daily maintenance; never requires GLPI's cron runner.
+        BrandManager::maybeCleanupRetiredUploads();
+
         $headerTags = [];
         $hasCssBranding = BrandManager::isAnyLogoModified()
             || BrandManager::isLoginPageModified();
