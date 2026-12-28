@@ -15,6 +15,26 @@ define('GLPI_PLUGIN_DOC_DIR', $testRoot);
 require_once __DIR__ . '/fixtures/GlpiTestEnvironment.php';
 require_once __DIR__ . '/fixtures/LegacySettingsUnlinkFailure.php';
 
+// Pre-create the plugin table so the test can seed a real SQL selector before
+// the first install hook performs the one-time clean-start reset.
+global $DB;
+if (!$DB->tableExists(ConfigurationStorage::RESOURCE_TABLE)) {
+    $DB->doQuery(
+        'CREATE TABLE `glpi_plugin_mod_resources` (
+            id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+            resource VARCHAR(32) NOT NULL,
+            filename VARCHAR(255) NOT NULL,
+            sha256 CHAR(64) NOT NULL,
+            filesize BIGINT UNSIGNED NOT NULL DEFAULT 0,
+            mtime BIGINT UNSIGNED NOT NULL DEFAULT 0,
+            date_mod TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            PRIMARY KEY (id),
+            UNIQUE KEY uniq_resource (resource),
+            KEY idx_sha256 (sha256)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC',
+    );
+}
+
 $makeChunk = static function (string $type, string $data): string {
     $payload = $type . $data;
 
