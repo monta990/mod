@@ -404,7 +404,7 @@ final class BrandManager
         $cleanupFailed = false;
         try {
             $active = [];
-            foreach (self::readResourceFingerprintManifest(false) as $entry) {
+            foreach (self::readResourceFingerprintManifest() as $entry) {
                 $active[$entry['file']] = true;
             }
 
