@@ -2,7 +2,22 @@
 
 use GlpiPlugin\Mod\BrandManager;
 use GlpiPlugin\Mod\ConfigurationStorage;
-use GlpiPlugin\Mod\UploadCleanupTask;
+
+/**
+ * Remove the obsolete task registered by an earlier, unpublished 12.1.0 build.
+ * UI Branding no longer registers or depends on GLPI automatic actions.
+ */
+function plugin_mod_remove_obsolete_upload_cleanup_task(): void
+{
+    global $DB;
+
+    if ($DB->tableExists('glpi_crontasks')) {
+        $DB->delete('glpi_crontasks', [
+            'itemtype' => 'GlpiPlugin\\Mod\\UploadCleanupTask',
+            'name' => 'CleanupRetiredUploads',
+        ]);
+    }
+}
 
 /**
  * Install or upgrade the UI Branding schema and persistent data on GLPI 12.
@@ -13,11 +28,13 @@ function plugin_mod_install(array $params = []): bool
 {
     global $DB;
 
+    plugin_mod_remove_obsolete_upload_cleanup_task();
+
     $migration = new Migration(PLUGIN_MOD_VERSION);
     $table = ConfigurationStorage::RESOURCE_TABLE;
 
     // Retire the former one-time INI-import marker; settings are reset for 12.1.0.
-    $migration->removeConfig(['settings_migrated', 'resource_manifest_migrated'], ConfigurationStorage::CONTEXT);
+    $migration->removeConfig(['settings_migrated', 'resource_manifest_migrated', 'retired_uploads'], ConfigurationStorage::CONTEXT);
 
     if (!$DB->tableExists($table)) {
         $charset = DBConnection::getDefaultCharset();
@@ -67,17 +84,6 @@ function plugin_mod_install(array $params = []): bool
 
     (new BrandManager())->install();
 
-    // Retired image cleanup runs daily through GLPI automatic actions.
-    CronTask::register(
-        UploadCleanupTask::class,
-        'CleanupRetiredUploads',
-        DAY_TIMESTAMP,
-        [
-            'mode' => CronTask::MODE_INTERNAL,
-            'allowmode' => CronTask::MODE_INTERNAL | CronTask::MODE_EXTERNAL,
-        ],
-    );
-
     return true;
 }
 
@@ -85,9 +91,7 @@ function plugin_mod_uninstall(): bool
 {
     global $DB;
 
-    // CronTask::unregister() does not reliably match namespaced itemtypes.
-    // Delete this plugin's automatic action by its exact registered class.
-    $DB->delete('glpi_crontasks', ['itemtype' => UploadCleanupTask::class]);
+    plugin_mod_remove_obsolete_upload_cleanup_task();
 
     $migration = new Migration(PLUGIN_MOD_VERSION);
     if ($DB->tableExists(ConfigurationStorage::RESOURCE_TABLE)) {
@@ -100,7 +104,6 @@ function plugin_mod_uninstall(): bool
         'show_logos',
         'favicon',
         ConfigurationStorage::SETTINGS_RESET_VERSION_KEY,
-        ConfigurationStorage::RETIRED_UPLOADS_KEY,
         'resource_manifest_migrated',
         ConfigurationStorage::SCHEMA_VERSION_KEY,
     ], ConfigurationStorage::CONTEXT);
