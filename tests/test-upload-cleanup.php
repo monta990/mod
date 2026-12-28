@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use GlpiPlugin\Mod\BrandManager;
 use GlpiPlugin\Mod\ConfigurationStorage;
-use GlpiPlugin\Mod\UploadCleanupTask;
 
 $testRoot = sys_get_temp_dir() . '/mod-upload-cleanup-' . bin2hex(random_bytes(6));
 if (!mkdir($testRoot, 0750, true)) {
