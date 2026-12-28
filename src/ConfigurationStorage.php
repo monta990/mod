@@ -60,7 +60,7 @@ final class ConfigurationStorage
      * this method, serializing concurrent install/activation hooks. The SQL
      * transaction makes the preference reset, selector reset and marker atomic.
      */
-    public static function resetSettingsForBreakingRelease(): bool
+    public static function resetSettingsForBreakingRelease(): void
     {
         global $DB;
 
@@ -68,10 +68,9 @@ final class ConfigurationStorage
             (string) Config::getConfigurationValue(self::CONTEXT, self::SETTINGS_RESET_VERSION_KEY)
             === self::SETTINGS_RESET_VERSION
         ) {
-            return false;
+            return;
         }
 
-        $wasReset = false;
         $DB->beginTransaction();
         try {
             if (
@@ -87,13 +86,10 @@ final class ConfigurationStorage
                     self::DEFAULT_SETTINGS,
                     [self::SETTINGS_RESET_VERSION_KEY => self::SETTINGS_RESET_VERSION],
                 ));
-                $wasReset = true;
             }
 
             $DB->commit();
-
-            return $wasReset;
-        } catch (\Throwable $exception) {
+        } catch (\\Throwable $exception) {
             $DB->rollBack();
             throw $exception;
         }
