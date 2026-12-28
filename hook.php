@@ -67,27 +67,12 @@ function plugin_mod_install(array $params = []): bool
 
     (new BrandManager())->install();
 
-    // Retired image cleanup runs daily through GLPI automatic actions.
-    CronTask::register(
-        UploadCleanupTask::class,
-        'CleanupRetiredUploads',
-        DAY_TIMESTAMP,
-        [
-            'mode' => CronTask::MODE_INTERNAL,
-            'allowmode' => CronTask::MODE_INTERNAL | CronTask::MODE_EXTERNAL,
-        ],
-    );
-
     return true;
 }
 
 function plugin_mod_uninstall(): bool
 {
     global $DB;
-
-    // CronTask::unregister() does not reliably match namespaced itemtypes.
-    // Delete this plugin's automatic action by its exact registered class.
-    $DB->delete('glpi_crontasks', ['itemtype' => UploadCleanupTask::class]);
 
     $migration = new Migration(PLUGIN_MOD_VERSION);
     if ($DB->tableExists(ConfigurationStorage::RESOURCE_TABLE)) {
