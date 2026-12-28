@@ -189,8 +189,11 @@ try {
 
     // Resource metadata is stored in SQL and must be available across workers.
     $storedRows = ConfigurationStorage::loadResourceManifest();
-    if (($storedRows['logo_s']['sha256'] ?? null) !== $firstExpectedHash) {
-        throw new RuntimeException('The first resource selector was not persisted in SQL.');
+    if (
+        ($storedRows['logo_s']['sha256'] ?? null) !== hash('sha256', $thirdImage)
+        || ($storedRows['logo_m']['sha256'] ?? null) !== $additionalHash
+    ) {
+        throw new RuntimeException('The latest resource selector or the concurrent SQL selector was not preserved.');
     }
 
     // A lock file pre-created as root may be unwritable by the web user.
@@ -262,6 +265,10 @@ try {
 
     // The cleanup routine deletes only old, unreferenced content-addressed assets.
     $cleanup = new ReflectionMethod(BrandManager::class, 'cleanupOrphanedUploadsLocked');
+    // Even an aged file still referenced by SQL must never be collected.
+    if (!touch($secondLogoPath, time() - (373 * 24 * 60 * 60))) {
+        throw new RuntimeException('Unable to age the selected upload cleanup fixture.');
+    }
     $oldOrphanBytes = $makePng('expired orphan');
     $oldOrphanHash = hash('sha256', $oldOrphanBytes);
     $oldOrphanFilename = 'sample-logo-mark.' . $oldOrphanHash . '.png';
