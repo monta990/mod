@@ -269,4 +269,4 @@ if (!is_file($stagingPath . '/pending-upload.tmp')) {
 }
 
 Toolbox::deleteDir($testRoot);
-echo "Upgrade test passed: fresh defaults, no JSON import and retained unselected uploads.\n";
+echo "Upgrade test passed: managed uploads are removed once, unrelated files are preserved, and reactivation is idempotent.\n";
