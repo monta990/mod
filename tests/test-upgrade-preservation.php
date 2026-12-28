@@ -47,8 +47,13 @@ $oldUploads = [
     'sample-logo-horizontal.png',
     'customer-extra.bin',
 ];
+$oldUploadContents = [];
 foreach ($oldUploads as $filename) {
-    file_put_contents($uploads . '/' . $filename, 'retained:' . $filename);
+    $bytes = 'retained:' . $filename;
+    if (file_put_contents($uploads . '/' . $filename, $bytes) !== strlen($bytes)) {
+        throw new RuntimeException('Unable to create an old upload fixture: ' . $filename);
+    }
+    $oldUploadContents[$filename] = $bytes;
 }
 Config::setConfigurationValues('mod', [
     'title' => 'Previous SQL title',
@@ -84,44 +89,80 @@ $bundledLogo = BrandManager::getResourceDir() . '/sample-logo-horizontal.png';
 if ($selectedLogo !== $bundledLogo) {
     throw new RuntimeException('A retained custom upload or JSON selector was active after the reset.');
 }
-foreach ($oldUploads as $filename) {
-    if (!is_file($uploads . '/' . $filename)) {
-        throw new RuntimeException('An old uploaded file was unexpectedly removed: ' . $filename);
+foreach ($oldUploadContents as $filename => $expectedBytes) {
+    $path = $uploads . '/' . $filename;
+    if (!is_file($path) || file_get_contents($path) !== $expectedBytes) {
+        throw new RuntimeException('An old uploaded file was removed or its bytes changed: ' . $filename);
     }
-}
-if (file_get_contents($uploads . '/customer-extra.bin') !== 'retained:customer-extra.bin') {
-    throw new RuntimeException('An unrelated persistent file was changed.');
 }
 
 // Re-activation does not reset current preferences or selectors.
 $newTitle = 'Administrator SQL title';
 Config::setConfigurationValues('mod', ['title' => $newTitle]);
-$selectedBytes = 'selected after the update';
+$bundledLogo = BrandManager::getResourceDir() . '/sample-logo-horizontal.png';
+$selectedBytes = file_get_contents($bundledLogo);
+$imageInfo = is_string($selectedBytes) ? getimagesizefromstring($selectedBytes) : false;
+if (
+    !is_string($selectedBytes)
+    || !is_array($imageInfo)
+    || ($imageInfo[0] ?? 0) < 100
+    || ($imageInfo[1] ?? 0) < 55
+    || ($imageInfo[2] ?? null) !== IMAGETYPE_PNG
+) {
+    throw new RuntimeException('The generated logo_m fixture must be a valid PNG of at least 100x55 pixels.');
+}
+
 $selectedHash = hash('sha256', $selectedBytes);
 $selectedFilename = 'sample-logo-horizontal.' . $selectedHash . '.png';
-file_put_contents($uploads . '/' . $selectedFilename, $selectedBytes);
+$selectedPath = $uploads . '/' . $selectedFilename;
+if (file_put_contents($selectedPath, $selectedBytes) !== strlen($selectedBytes)) {
+    throw new RuntimeException('Unable to write the selected logo_m upload fixture.');
+}
+clearstatcache(true, $selectedPath);
+$selectedSize = filesize($selectedPath);
+$selectedMtime = filemtime($selectedPath);
+if (!is_int($selectedSize) || !is_int($selectedMtime)) {
+    throw new RuntimeException('Unable to inspect the selected logo_m upload fixture.');
+}
 $newManifest = [
     'logo_m' => [
         'sha256' => $selectedHash,
-        'size' => strlen($selectedBytes),
-        'mtime' => 1700000001,
+        'size' => $selectedSize,
+        'mtime' => $selectedMtime,
         'file' => $selectedFilename,
     ],
 ];
 ConfigurationStorage::saveResourceManifest($newManifest);
-file_put_contents($uploads . '/sample-logo-mark.png', 'newer administrator upload');
+
+$newUnselectedLogoBytes = 'newer administrator upload';
+$newUnselectedLogoPath = $uploads . '/sample-logo-mark.png';
+if (file_put_contents($newUnselectedLogoPath, $newUnselectedLogoBytes) !== strlen($newUnselectedLogoBytes)) {
+    throw new RuntimeException('Unable to create the unselected logo_s upload fixture.');
+}
 file_put_contents($jsonPaths[0], $legacyBytes);
 
 if (!plugin_mod_install()) {
     throw new RuntimeException('The second install hook failed.');
 }
+$resolvedSelectedLogo = BrandManager::getCurrentResourceFile('logo_m');
 if (
     ConfigurationStorage::load()['title'] !== $newTitle
     || ConfigurationStorage::loadResourceManifest() !== $newManifest
     || is_file($jsonPaths[0])
+    || $resolvedSelectedLogo !== $selectedPath
+    || file_get_contents($selectedPath) !== $selectedBytes
     || BrandManager::getCurrentResourceFile('logo_s') !== BrandManager::getResourceDir() . '/sample-logo-mark.png'
+    || !is_file($newUnselectedLogoPath)
+    || file_get_contents($newUnselectedLogoPath) !== $newUnselectedLogoBytes
 ) {
-    throw new RuntimeException('Reactivation reset current SQL state or restored an old selector.');
+    throw new RuntimeException('Reactivation did not preserve and resolve the selected SQL logo, unselected upload bytes, and current settings.');
+}
+
+foreach ($oldUploadContents as $filename => $expectedBytes) {
+    $path = $uploads . '/' . $filename;
+    if (!is_file($path) || file_get_contents($path) !== $expectedBytes) {
+        throw new RuntimeException('Reactivation removed or changed a pre-existing upload: ' . $filename);
+    }
 }
 
 Toolbox::deleteDir($testRoot);
