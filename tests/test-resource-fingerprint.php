@@ -138,6 +138,39 @@ try {
         throw new RuntimeException('A partial settings save overwrote a newer title from disk.');
     }
 
+    // An upload save must bypass the warmed request cache after taking LOCK_EX.
+    $manifestBeforeSave = ConfigurationStorage::loadResourceManifest();
+    $additionalLogoBytes = $makePng('concurrent SQL manifest entry', 100, 55);
+    $additionalHash = hash('sha256', $additionalLogoBytes);
+    $additionalFilename = 'sample-logo-horizontal.' . $additionalHash . '.png';
+    $additionalPath = $uploadDir . '/' . $additionalFilename;
+    file_put_contents($additionalPath, $additionalLogoBytes);
+    clearstatcache(true, $additionalPath);
+    $additionalSize = filesize($additionalPath);
+    $additionalMtime = filemtime($additionalPath);
+    if (!is_int($additionalSize) || !is_int($additionalMtime)) {
+        throw new RuntimeException('Unable to inspect the concurrent manifest fixture.');
+    }
+    $freshManifest = $manifestBeforeSave;
+    $freshManifest['logo_m'] = [
+        'sha256' => $additionalHash,
+        'size' => $additionalSize,
+        'mtime' => $additionalMtime,
+        'file' => $additionalFilename,
+    ];
+    ConfigurationStorage::saveResourceManifest($freshManifest);
+    $thirdInput = $testRoot . '/third-upload.png';
+    $thirdImage = $makePng('third logo_s replacement');
+    file_put_contents($thirdInput, $thirdImage);
+    $manager->saveConfiguration(
+        ['favicon' => '1'],
+        ['logo_s' => new Symfony\\Component\\HttpFoundation\\File\\UploadedFile($thirdInput, 'third.png')],
+    );
+    $afterFreshSave = ConfigurationStorage::loadResourceManifest();
+    if (($afterFreshSave['logo_m']['sha256'] ?? null) !== $additionalHash) {
+        throw new RuntimeException('An upload save reused a stale cached manifest and dropped a concurrent SQL selector.');
+    }
+
     // The SQL manifest is loaded only once for different resource keys in a request.
     global $DB;
     $manifestCacheReset = new ReflectionMethod(BrandManager::class, 'resetCache');
