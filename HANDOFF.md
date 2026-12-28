@@ -34,6 +34,8 @@
 - The 12.1.0 reset clears any resource-selector rows present in SQL as part of the same transaction as the preference reset.
 - Unrelated files in the persistent plugin directory remain untouched.
 - Upload validation, staging, immutable publication, locking, SHA-256 verification, ETags, conditional requests and CSP-safe previews remain in place.
+- Resource snapshots use a request-scoped SQL manifest cache shared by every resource lookup. Cache reset clears both per-resource snapshots and the whole manifest; successful manifest writes refresh it. The settings-save path still rereads SQL only after acquiring `LOCK_EX` and does not consume a potentially stale cached manifest.
+- Automatic upload cleanup runs at most daily under the same exclusive resource lock. It removes only unreferenced SHA-256-addressed files older than eight days; selected resources, recently replaced files, unversioned legacy files, symlinks, staging directories and unrelated uploads are not candidates. The grace period exceeds the immutable HTTP cache lifetime.
 
 ## Documentation and release
 
@@ -48,6 +50,7 @@
 - Run PHP syntax, PHPStan/Psalm, Twig, JavaScript, gettext, MariaDB and security workflows on the updated commit.
 - Verify the SQL tests prove the first install/update resets all five preference fields, clears selector rows and that a second install/activation preserves settings saved afterward.
 - Verify the upgrade test proves an undeletable `settings.ini` does not block activation, obsolete JSON manifests are retired, old selectors are ignored, uploaded bytes remain unselected, and current files are not overwritten.
+- Verify different resource keys trigger one SQL manifest query per request and upload cleanup protects selected/recent files while removing only expired managed orphans.
 - Install the exact `mod-12.1.0.zip` on a disposable GLPI 12.0.x instance upgraded from 12.0.x and on a clean GLPI 12.x instance.
 - Confirm the administrator can re-enter settings and retained image previews render correctly.
 - Do not merge solely because the ZIP builds; complete the staging acceptance checklist first.
