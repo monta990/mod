@@ -8,7 +8,7 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-## [12.1.0] — 2026-12-27
+## [12.1.0] — 2026-12-28
 
 ### Breaking changes
 
