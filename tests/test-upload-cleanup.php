@@ -3,6 +3,11 @@
 declare(strict_types=1);
 
 $root = dirname(__DIR__);
+$expect = static function (bool $condition, string $message): void {
+    if (!$condition) {
+        throw new RuntimeException($message);
+    }
+};
 $brandManager = file_get_contents($root . '/src/BrandManager.php');
 $storage = file_get_contents($root . '/src/ConfigurationStorage.php');
 $hook = file_get_contents($root . '/hook.php');
