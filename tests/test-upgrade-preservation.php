@@ -134,6 +134,8 @@ Config::setConfigurationValues('mod', [
     'theme_logos' => '1',
     'show_logos' => '1',
     'favicon' => '1',
+    ConfigurationStorage::SETTINGS_RESET_VERSION_KEY => '12.1.0-clean-start',
+    'retired_uploads' => json_encode([$seedFilename => time() - 100]),
 ]);
 
 if (!plugin_mod_install()) {
@@ -153,8 +155,10 @@ foreach ($jsonPaths as $path) {
 if (
     ConfigurationStorage::load() !== ConfigurationStorage::DEFAULT_SETTINGS
     || ConfigurationStorage::loadResourceManifest() !== []
+    || Config::getConfigurationValue('mod', ConfigurationStorage::SETTINGS_RESET_VERSION_KEY) !== '12.1.0-clean-start-uploads'
+    || Config::getConfigurationValue('mod', 'retired_uploads') !== null
 ) {
-    throw new RuntimeException('The breaking update did not reset preferences and selectors to defaults.');
+    throw new RuntimeException('The revised clean-start reset did not replace the old marker, reset selectors and remove legacy upload metadata.');
 }
 
 if (is_file($seedPath)) {
